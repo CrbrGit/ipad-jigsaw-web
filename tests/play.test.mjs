@@ -83,6 +83,7 @@ test("a rotated puzzle from the first to the last piece, only connected pieces l
   assert.ok([0, 1, inner].every((p) => game.locked.includes(p)), `locked with the corner: ${game.locked}`);
   for (let piece = 2; piece < total; piece++) if (piece !== inner) await put(piece);
   await page.waitForSelector("#done", { state: "visible" });
+  await page.waitForTimeout(700);
   await shot("done");
   await page.click("#done");
   const [result] = await stored(page, "finished");

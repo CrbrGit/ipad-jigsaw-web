@@ -56,6 +56,7 @@ test("all pictures, categories and setup", async (t) => {
 test("own photo: crop, play, no hidden information kept, delete", async (t) => {
   const { page, problems, elsewhere, shot } = await visit(t);
   await page.click("#tab-photos");
+  await page.waitForSelector("#choose-photo");
   await shot("photos-empty");
   await addPhoto(page);
   await page.click('[data-value="square"]');
@@ -113,6 +114,7 @@ test("finished puzzles, statistics, and a backup moved to another device", async
   await shot("finished-detail");
   await page.click(".sheet [aria-label=Close]");
   await page.click("#tab-settings");
+  await page.waitForSelector("#credits");
   await shot("settings-dark");
   await page.click("#credits");
   assert.equal(await page.locator(".credits .line").count(), 67);

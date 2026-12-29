@@ -35,7 +35,7 @@ export async function visit(t, { language = "en-GB", query = "", size = { width:
   page.on("pageerror", (e) => problems.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
   page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
-  t.after(async () => { await context.close(); await server.stop(); });
+  t.after(async () => { if (problems.length) t.diagnostic(`Error on the page: ${problems.join(" | ")}`); await context.close(); await server.stop(); });
   await page.goto(server.url + query);
   await page.waitForSelector("main");
   // Playwright adds an inline style for each screenshot, which our security policy refuses: not a fault of the page.
@@ -90,7 +90,8 @@ export const painted = async (page) => (await page.waitForFunction(() => {
     for (let i = 0; i < data.length; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
     return seen.size;
   });
-  return result.every((n) => n > 200) && result;
+  // An empty table has fewer than ten colours; one small piece has over a hundred.
+  return result[0] > 60 && result[1] > 200 && result;
 }, null, { polling: 250 })).jsonValue();
 /** Whether every picture in view is loaded. */
 export const picturesShown = (page) => page.waitForFunction(() => {

@@ -44,6 +44,11 @@ async function transaction(names, mode, body, again = true) {
 const valid = (record) => { try { return new Game(record.data); } catch { return null; } };
 const record = (game) => ({ picture: game.picture, data: JSON.parse(JSON.stringify(game)), progress: game.progress, updatedAt: Date.now() });
 
+// Pictures are kept as plain bytes: WebKit does not store files in every mode, private windows for example.
+const packed = async (photo) => ({ ...photo, image: await photo.image.arrayBuffer(), thumb: await photo.thumb.arrayBuffer() });
+const file = (bytes) => new Blob([bytes], { type: "image/jpeg" });
+const unpacked = (photo) => photo && { ...photo, image: file(photo.image), thumb: file(photo.thumb) };
+
 export const store = {
   /** Unfinished puzzles, latest first. */
   async games() {
@@ -77,10 +82,13 @@ export const store = {
 
   async photos() {
     const all = await transaction(["photos"], "readonly", (photos) => request(photos.getAll()));
-    return all.sort((a, b) => b.addedAt - a.addedAt);
+    return all.map(unpacked).sort((a, b) => b.addedAt - a.addedAt);
   },
-  photo: (id) => transaction(["photos"], "readonly", (photos) => request(photos.get(id))),
-  addPhoto: (photo) => transaction(["photos"], "readwrite", (photos) => request(photos.put(photo))),
+  photo: async (id) => unpacked(await transaction(["photos"], "readonly", (photos) => request(photos.get(id)))),
+  async addPhoto(photo) {
+    const ready = await packed(photo);
+    return transaction(["photos"], "readwrite", (photos) => request(photos.put(ready)));
+  },
   /** Also removes everything that needs the picture to be shown. */
   removePhoto: (id) => transaction(["photos", "games", "finished"], "readwrite", async (photos, games, finished) => {
     photos.delete(id);
@@ -89,12 +97,16 @@ export const store = {
   }),
 
   /** Adds a checked backup to what is there; for the same puzzle the later version stays. */
-  merge: ({ games, finished, photos }) => transaction(["games", "finished", "photos"], "readwrite", async (g, f, p) => {
-    for (const game of games) {
-      const own = await request(g.get(game.picture));
-      if (!own || own.updatedAt < game.updatedAt) g.put(game);
-    }
-    for (const item of finished) f.put(item);
-    for (const photo of photos) p.put(photo);
-  }),
+  async merge({ games, finished, photos }) {
+    // Before the transaction, which would end while waiting for this.
+    const ready = await Promise.all(photos.map(packed));
+    return transaction(["games", "finished", "photos"], "readwrite", async (g, f, p) => {
+      for (const game of games) {
+        const own = await request(g.get(game.picture));
+        if (!own || own.updatedAt < game.updatedAt) g.put(game);
+      }
+      for (const item of finished) f.put(item);
+      for (const photo of ready) p.put(photo);
+    });
+  },
 };

@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Lists every site file in sw.js with a version made from their contents. Run after each change; --check only verifies."""
+import hashlib, json, pathlib, re, sys
+
+site = pathlib.Path(__file__).resolve().parent.parent / "site"
+worker = site / "sw.js"
+files = sorted(p for p in site.rglob("*") if p.is_file() and p != worker and not p.name.startswith("."))
+source = worker.read_text()
+digest = hashlib.sha256()
+for path in files:
+    digest.update(path.relative_to(site).as_posix().encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+digest.update(re.sub(r"(?m)^const (VERSION|FILES) = .*;$", "", source).encode())
+names = ["./"] + [p.relative_to(site).as_posix() for p in files if p.name != "index.html"]
+stamped = re.sub(r'(?m)^const VERSION = .*;$', f'const VERSION = "{digest.hexdigest()[:12]}";', source)
+stamped = re.sub(r"(?m)^const FILES = .*;$", lambda _: f"const FILES = {json.dumps(names)};", stamped)
+if "--check" in sys.argv:
+    sys.exit(0 if stamped == source else "sw.js is out of date: run scripts/stamp.py")
+worker.write_text(stamped)
+print(f"{len(names)} files, version {digest.hexdigest()[:12]}")

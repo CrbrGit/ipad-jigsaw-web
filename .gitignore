@@ -1,0 +1,5 @@
+shots/
+.work/
+.mac.env
+__pycache__/
+.DS_Store

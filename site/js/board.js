@@ -1,0 +1,423 @@
+// The table: camera, touch handling and drawing. Three layers, so that moving a piece redraws only that piece.
+const TRAY_HEIGHT = 116, TRAY_STEP = 88, TRAY_PIECE = 62, GAP = 14, SLOP = 8;
+
+const scratch = document.createElement("canvas").getContext("2d");
+
+export class Board {
+  /** `onChange` runs after every move, `onDone` once the picture is complete. */
+  constructor(root, { game, pieces, topInset, onChange, onDone }) {
+    Object.assign(this, { root, game, pieces, topInset, onChange, onDone });
+    this.grid = game.grid;
+    this.table = root.querySelector("#table").getContext("2d", { alpha: false });
+    this.tray = root.querySelector("#tray").getContext("2d", { alpha: false });
+    this.lifted = root.querySelector("#lifted").getContext("2d");
+    this.camera = { x: 0, y: 0, zoom: 1 };
+    this.scroll = 0;
+    this.speed = 0;
+    this.edgesOnly = false;
+    this.pointers = new Map();
+    this.drag = null;
+    this.dirty = { table: true, tray: true, lifted: true };
+    this.done = false;
+    this.abort = new AbortController();
+    this.#drawLockedLayer();
+    this.#listen();
+    this.resize();
+  }
+
+  close() {
+    this.abort.abort();
+    this.observer.disconnect();
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.closed = true;
+  }
+
+  // Layout
+
+  resize() {
+    const { clientWidth: w, clientHeight: h } = this.root;
+    if (!w || !h) return;
+    const firstTime = !this.width, wasFitted = this.fitted;
+    this.width = w; this.height = h;
+    this.safeBottom = parseFloat(getComputedStyle(this.root).getPropertyValue("padding-bottom")) || 0;
+    this.trayTop = h - TRAY_HEIGHT - this.safeBottom;
+    this.ratio = Math.min(devicePixelRatio || 1, 2);
+    for (const [ctx, height] of [[this.table, h], [this.tray, h - this.trayTop], [this.lifted, h]]) {
+      ctx.canvas.width = Math.round(w * this.ratio);
+      ctx.canvas.height = Math.round(height * this.ratio);
+      ctx.canvas.style.height = `${height}px`;
+    }
+    if (firstTime || wasFitted) this.fit();
+    this.#limitScroll();
+    this.redraw();
+  }
+
+  fit() {
+    const margin = 20, top = this.topInset;
+    const zoom = Math.min((this.width - 2 * margin) / this.grid.width, (this.trayTop - top - margin) / this.grid.height);
+    this.camera = { zoom, x: (this.width - this.grid.width * zoom) / 2, y: top + (this.trayTop - margin - top - this.grid.height * zoom) / 2 };
+    this.fitZoom = zoom;
+    this.fitted = true;
+    this.redraw();
+  }
+
+  redraw() { this.dirty = { table: true, tray: true, lifted: true }; this.#schedule(); }
+
+  toBoard(x, y) { return { x: (x - this.camera.x) / this.camera.zoom, y: (y - this.camera.y) / this.camera.zoom }; }
+
+  #zoomAround(x, y, factor) {
+    const c = this.camera, zoom = Math.min(Math.max(c.zoom * factor, this.fitZoom * 0.4), this.fitZoom * 6), k = zoom / c.zoom;
+    this.camera = { zoom, x: x - (x - c.x) * k, y: y - (y - c.y) * k };
+  }
+
+  #panned() {
+    // Some part of the picture's frame always stays in reach.
+    const c = this.camera, keep = 80, w = this.grid.width * c.zoom, h = this.grid.height * c.zoom;
+    c.x = Math.min(Math.max(c.x, keep - w), this.width - keep);
+    c.y = Math.min(Math.max(c.y, this.topInset + keep - h), this.trayTop - keep);
+    this.fitted = false;
+    this.dirty.table = this.dirty.lifted = true;
+    this.#schedule();
+  }
+
+  // Tray
+
+  get trayPieces() {
+    const all = this.game.trays[0];
+    return this.edgesOnly ? all.filter((t) => this.grid.isEdge(t.piece)) : all;
+  }
+
+  setEdgesOnly(on) { this.edgesOnly = on; this.scroll = 0; this.speed = 0; this.dirty.tray = true; this.#schedule(); }
+
+  #limitScroll() {
+    const most = Math.max(0, this.trayPieces.length * TRAY_STEP + 2 * GAP - this.width);
+    const limited = Math.min(Math.max(this.scroll, 0), most);
+    if (limited !== this.scroll) this.speed = 0;
+    this.scroll = limited;
+  }
+
+  #trayIndex(x) { return Math.floor((x + this.scroll - GAP) / TRAY_STEP); }
+
+  // Touch
+
+  #listen() {
+    const on = (target, type, handler, options = {}) => target.addEventListener(type, handler, { signal: this.abort.signal, ...options });
+    const surface = this.lifted.canvas;
+    on(surface, "pointerdown", (e) => this.#down(e));
+    on(surface, "pointermove", (e) => this.#move(e));
+    on(surface, "pointerup", (e) => this.#up(e));
+    on(surface, "pointercancel", (e) => this.#up(e));
+    on(surface, "wheel", (e) => {
+      e.preventDefault();
+      this.#zoomAround(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.002));
+      this.#panned();
+    }, { passive: false });
+    // Safari's own page zoom would fight with ours.
+    on(document, "gesturestart", (e) => e.preventDefault(), { passive: false });
+    on(document, "visibilitychange", () => { if (!document.hidden) this.redraw(); });
+    // iPadOS may drop canvas contents under memory pressure.
+    for (const sheets of [this.pieces.faces, this.pieces.shadows]) {
+      for (const ctx of sheets.contexts) on(ctx.canvas, "contextrestored", () => this.#restore());
+    }
+    for (const canvas of [this.lockedLayer, this.table.canvas, this.tray.canvas, this.lifted.canvas]) on(canvas, "contextrestored", () => this.#restore());
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(this.root);
+  }
+
+  async #restore() {
+    if (this.restoring) return;
+    this.restoring = true;
+    await this.pieces.draw(() => {});
+    this.restoring = false;
+    if (this.closed) return;
+    this.#paintLocked(this.game.locked);
+    this.redraw();
+  }
+
+  #down(e) {
+    if (this.done || this.testing) return;
+    e.target.setPointerCapture?.(e.pointerId);
+    const x = e.offsetX, y = e.offsetY;
+    this.pointers.set(e.pointerId, { x, y });
+    this.speed = 0;
+    if (this.drag?.kind === "piece" || this.drag?.kind === "tray") return;
+    if (this.pointers.size > 1) { this.drag = { kind: "pinch" }; return; }
+    if (y >= this.trayTop) {
+      this.drag = { kind: "tray", id: e.pointerId, x, y, piece: this.trayPieces[this.#trayIndex(x)]?.piece, time: e.timeStamp };
+      return;
+    }
+    const group = this.#groupAt(x, y);
+    this.drag = group ? this.#lift(group.id, e.pointerId) : { kind: "pan" };
+  }
+
+  #lift(id, pointer) {
+    this.game.bringToFront(id);
+    this.dirty.table = this.dirty.lifted = true;
+    this.#schedule();
+    return { kind: "piece", id: pointer, group: id };
+  }
+
+  #move(e) {
+    const last = this.pointers.get(e.pointerId);
+    if (!last || !this.drag) return;
+    const x = e.offsetX, y = e.offsetY, dx = x - last.x, dy = y - last.y, drag = this.drag;
+    if (drag.kind === "pinch") {
+      const other = [...this.pointers].find(([id]) => id !== e.pointerId)?.[1];
+      if (other) {
+        const before = Math.hypot(last.x - other.x, last.y - other.y), after = Math.hypot(x - other.x, y - other.y);
+        this.camera.x += dx / 2; this.camera.y += dy / 2;
+        if (before > 10 && after > 10) this.#zoomAround((x + other.x) / 2, (y + other.y) / 2, after / before);
+        this.#panned();
+      }
+    } else if (drag.kind === "pan") {
+      this.camera.x += dx; this.camera.y += dy;
+      this.#panned();
+    } else if (drag.id === e.pointerId && drag.kind === "piece") {
+      this.game.move(drag.group, dx / this.camera.zoom, dy / this.camera.zoom);
+      this.dirty.lifted = true;
+      this.#schedule();
+    } else if (drag.id === e.pointerId && drag.kind === "tray") {
+      const up = drag.y - y, along = Math.abs(x - drag.x);
+      if (!drag.scrolling && drag.piece !== undefined && up > SLOP && up > along) {
+        const id = this.game.takeFromTray(drag.piece, this.toBoard(x, y));
+        this.dirty.tray = true;
+        this.#limitScroll();
+        this.drag = this.#lift(id, e.pointerId);
+      } else if (drag.scrolling || along > SLOP) {
+        if (!drag.scrolling) { drag.scrolling = true; drag.time = e.timeStamp; }
+        const time = Math.max(1, e.timeStamp - drag.time);
+        this.speed = 0.7 * this.speed + 0.3 * (-dx / time);
+        drag.time = e.timeStamp;
+        this.scroll -= dx;
+        this.#limitScroll();
+        this.dirty.tray = true;
+        this.#schedule();
+      }
+    }
+    this.pointers.set(e.pointerId, { x, y });
+  }
+
+  #up(e) {
+    const at = this.pointers.get(e.pointerId), drag = this.drag;
+    this.pointers.delete(e.pointerId);
+    if (!at || !drag) return;
+    if (drag.kind === "piece" && drag.id === e.pointerId) {
+      this.drag = null;
+      this.#drop(drag.group, at);
+    } else if (drag.kind === "tray" && drag.id === e.pointerId) {
+      if (!drag.scrolling || e.timeStamp - drag.time > 80) this.speed = 0;
+      this.drag = null;
+      this.#schedule();
+    } else if (drag.kind === "pinch" || drag.kind === "pan") {
+      this.drag = this.pointers.size > 1 ? { kind: "pinch" } : this.pointers.size === 1 ? { kind: "pan" } : null;
+    }
+  }
+
+  #drop(id, at) {
+    const group = this.game.group(id);
+    if (at.y >= this.trayTop && group.pieces.length === 1) {
+      const next = this.trayPieces[Math.max(0, Math.round((at.x + this.scroll - GAP) / TRAY_STEP))]?.piece;
+      const index = next === undefined ? Infinity : this.game.trays[0].findIndex((t) => t.piece === next);
+      this.game.returnToTray(id, 0, index);
+      this.dirty.tray = true;
+    } else {
+      const result = this.game.drop(id);
+      if (result.locked.length) this.#paintLocked(result.locked);
+      if (result.locked.length || result.joined) this.flash = { pieces: result.locked.length ? result.locked : this.game.group(id).pieces, group: result.group, start: performance.now() };
+    }
+    this.dirty.table = this.dirty.lifted = true;
+    this.#schedule();
+    this.onChange();
+    if (this.game.isComplete && !this.done) {
+      this.done = true;
+      setTimeout(() => { if (!this.closed) this.onDone(); }, 600);
+    }
+  }
+
+  /** The topmost loose group under a finger; small pieces also react to a near miss. */
+  #groupAt(x, y) {
+    const p = this.toBoard(x, y), near = 24 / this.camera.zoom;
+    let best = null, nearest = near;
+    for (let g = this.game.groups.length - 1; g >= 0; g--) {
+      const group = this.game.groups[g];
+      for (const piece of group.pieces) {
+        const home = this.grid.home(piece), dx = p.x - home.x - group.offset.x, dy = p.y - home.y - group.offset.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < this.pieces.reach && scratch.isPointInPath(this.pieces.paths[piece], dx, dy)) return group;
+        const distance = Math.hypot(dx, dy);
+        if (distance < nearest) { best = group; nearest = distance; }
+      }
+    }
+    return best;
+  }
+
+  // Drawing
+
+  #schedule() { if (!this.frame && !this.closed) this.frame = requestAnimationFrame((now) => this.#tick(now)); }
+
+  #tick(now) {
+    this.frame = 0;
+    const elapsed = Math.min(now - (this.lastTick ?? now), 50);
+    this.lastTick = now;
+    if (!this.drag && Math.abs(this.speed) > 0.02) {
+      this.scroll += this.speed * elapsed;
+      this.speed *= Math.exp(-elapsed / 325);
+      this.#limitScroll();
+      this.dirty.tray = true;
+      this.#schedule();
+    } else {
+      this.lastTick = undefined;
+    }
+    if (this.flash) {
+      this.dirty.lifted = true;
+      if (now - this.flash.start > 350) this.flash = null; else this.#schedule();
+    }
+    if (this.dirty.table) this.#drawTable();
+    if (this.dirty.tray) this.#drawTray();
+    if (this.dirty.lifted) this.#drawLifted();
+    this.dirty = { table: false, tray: false, lifted: false };
+  }
+
+  /** Placed pieces are painted once onto a picture of the board and never drawn singly again. */
+  #drawLockedLayer() {
+    this.lockedLayer = Object.assign(document.createElement("canvas"), {
+      width: Math.round(this.grid.width * this.pieces.scale), height: Math.round(this.grid.height * this.pieces.scale),
+    });
+    this.#paintLocked(this.game.locked);
+  }
+
+  #paintLocked(list) {
+    const ctx = this.lockedLayer.getContext("2d");
+    ctx.setTransform(this.pieces.scale, 0, 0, this.pieces.scale, 0, 0);
+    for (const piece of list) {
+      const home = this.grid.home(piece);
+      this.pieces.faces.copy(ctx, piece, home.x, home.y);
+    }
+  }
+
+  #view(ctx) {
+    const { x, y, zoom } = this.camera, r = this.ratio;
+    ctx.setTransform(zoom * r, 0, 0, zoom * r, x * r, y * r);
+  }
+
+  #drawGroup(ctx, group, lift) {
+    const { grid, pieces, camera } = this, depth = Math.min(grid.cellWidth, grid.cellHeight) * 0.035 * lift, reach = pieces.reach * camera.zoom;
+    const shown = [];
+    for (const piece of group.pieces) {
+      const home = grid.home(piece), x = home.x + group.offset.x, y = home.y + group.offset.y;
+      const sx = x * camera.zoom + camera.x, sy = y * camera.zoom + camera.y;
+      if (sx > -reach && sx < this.width + reach && sy > -reach && sy < this.height + reach) shown.push([piece, x, y]);
+    }
+    ctx.globalAlpha = 0.6;
+    for (const [piece, x, y] of shown) pieces.shadows.copy(ctx, piece, x + depth, y + depth);
+    ctx.globalAlpha = 1;
+    for (const [piece, x, y] of shown) pieces.faces.copy(ctx, piece, x, y);
+  }
+
+  #drawTable() {
+    const ctx = this.table, { width, height } = this.grid, held = this.drag?.kind === "piece" ? this.drag.group : null;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#40454e";
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    this.#view(ctx);
+    ctx.fillStyle = "#31353d";
+    ctx.fillRect(-5, -5, width + 10, height + 10);
+    ctx.lineWidth = 1.5 / this.camera.zoom;
+    ctx.strokeStyle = "rgb(255 255 255 / .35)";
+    ctx.strokeRect(-5, -5, width + 10, height + 10);
+    if (this.game.locked.size) ctx.drawImage(this.lockedLayer, 0, 0, width, height);
+    for (const group of this.game.groups) if (group.id !== held) this.#drawGroup(ctx, group, 1);
+  }
+
+  #drawLifted() {
+    const ctx = this.lifted;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    this.#view(ctx);
+    if (this.drag?.kind === "piece") {
+      const group = this.game.group(this.drag.group);
+      if (group) this.#drawGroup(ctx, group, 2.6);
+    }
+    if (this.flash) {
+      const offset = this.flash.group === null ? { x: 0, y: 0 } : this.game.group(this.flash.group)?.offset;
+      if (offset) {
+        ctx.fillStyle = `rgb(255 255 255 / ${0.55 * Math.max(0, 1 - (performance.now() - this.flash.start) / 350)})`;
+        for (const piece of this.flash.pieces) {
+          const home = this.grid.home(piece);
+          ctx.save();
+          ctx.translate(home.x + offset.x, home.y + offset.y);
+          ctx.fill(this.pieces.paths[piece]);
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  #drawTray() {
+    const ctx = this.tray, list = this.trayPieces, size = TRAY_PIECE / Math.max(this.grid.cellWidth, this.grid.cellHeight);
+    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+    ctx.fillStyle = "#24272d";
+    ctx.fillRect(0, 0, this.width, this.height);
+    const first = Math.max(0, this.#trayIndex(0) - 1), last = Math.min(list.length, this.#trayIndex(this.width) + 2);
+    for (let i = first; i < last; i++) {
+      this.pieces.faces.copy(ctx, list[i].piece, GAP + (i + 0.5) * TRAY_STEP - this.scroll, TRAY_HEIGHT / 2, size);
+    }
+  }
+
+  // Speed test
+
+  /** Worst case: all pieces loose on the table, moved and zoomed for `seconds`. The puzzle itself is not changed. */
+  async measure(seconds = 6) {
+    const kept = this.game, camera = { ...this.camera }, fitted = this.fitted;
+    const scattered = Object.assign(Object.create(Object.getPrototypeOf(kept)), {
+      grid: this.grid, locked: new Set(), trays: [[], [], [], []],
+      groups: Array.from({ length: this.grid.pieceCount }, (_, i) => ({
+        id: i, pieces: [i], quarterTurns: 0,
+        offset: { x: Math.sin(i * 12.9898) * this.grid.width * 0.3, y: Math.sin(i * 78.233) * this.grid.height * 0.3 },
+      })),
+    });
+    const frames = async (animate) => {
+      const times = [], start = performance.now();
+      let last;
+      for (;;) {
+        const now = await new Promise(requestAnimationFrame);
+        if (this.closed || document.hidden) return null;
+        if (last !== undefined) times.push(now - last);
+        last = now;
+        const t = (now - start) / 1000;
+        if (t > seconds / 2) break;
+        animate(t);
+        // Reading a pixel makes the browser finish drawing, so slow frames cannot hide.
+        this.table.getImageData(0, 0, 1, 1);
+      }
+      times.splice(0, 5);
+      times.sort((a, b) => a - b);
+      return { fps: 1000 * times.length / times.reduce((a, b) => a + b, 0), slow: times[Math.floor(times.length * 0.95)] };
+    };
+    this.testing = true;
+    this.game = scattered;
+    this.fit();
+    try {
+      const table = await frames((t) => {
+        this.camera.x += Math.cos(t * 3) * 6;
+        this.#zoomAround(this.width / 2, this.height / 2, 1 + 0.01 * Math.sin(t * 4));
+        this.#drawTable();
+      });
+      const held = scattered.groups.at(-1).id;
+      this.drag = { kind: "piece", group: held, id: -1 };
+      const piece = table && await frames((t) => {
+        scattered.move(held, Math.cos(t * 5) * 8, Math.sin(t * 5) * 8);
+        this.#drawLifted();
+      });
+      return table && piece && { table, piece };
+    } finally {
+      this.drag = null;
+      this.game = kept;
+      this.camera = camera;
+      this.fitted = fitted;
+      this.testing = false;
+      this.pointers.clear();
+      if (!this.closed) this.redraw();
+    }
+  }
+}

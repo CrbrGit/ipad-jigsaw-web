@@ -1,0 +1,31 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
+body { font: 17px/1.4 system-ui, sans-serif; color: #fff; background: #40454e; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+button { font: inherit; font-weight: 600; min-height: 48px; padding: 0 20px; border: 0; border-radius: 24px; color: #fff; background: rgb(255 255 255 / .18); }
+button.main, button[aria-pressed="true"] { background: #0a6fd6; }
+button:active { filter: brightness(1.25); }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#menu { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center;
+  padding: calc(16px + env(safe-area-inset-top)) 24px calc(16px + env(safe-area-inset-bottom)); }
+h1, h2, p, figure { margin: 0; }
+#menu img { display: block; width: auto; height: auto; max-width: min(100%, 640px); max-height: 46vh; border-radius: 16px; margin-bottom: 8px; }
+small, #offline, #install { color: rgb(255 255 255 / .75); }
+.row { display: flex; gap: 14px; }
+.row button, #continue { min-width: 180px; min-height: 56px; border-radius: 28px; }
+#game, #board { position: fixed; inset: 0; overflow: hidden; }
+#board { padding-bottom: env(safe-area-inset-bottom); }
+canvas { position: absolute; left: 0; width: 100%; }
+#table, #lifted { top: 0; }
+#tray { bottom: 0; }
+#lifted { touch-action: none; }
+#bar { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; align-items: center; gap: 10px; pointer-events: none; }
+#bar button { pointer-events: auto; }
+#time { font-variant-numeric: tabular-nums; font-weight: 600; padding: 0 6px; }
+.space { flex: 1; }
+#busy { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 24px; border-radius: 24px; background: rgb(0 0 0 / .7); white-space: nowrap; }
+#done { position: absolute; bottom: calc(40px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; gap: 12px; justify-items: center;
+  padding: 24px 40px; border-radius: 28px; background: rgb(30 33 39 / .92); }
+dialog { max-width: 480px; border: 0; border-radius: 24px; padding: 24px; color: #fff; background: #2a2d34; text-align: center; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+#message-text { white-space: pre-line; margin-bottom: 18px; }

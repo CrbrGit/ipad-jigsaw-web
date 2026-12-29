@@ -1,0 +1,99 @@
+// Opens the real pages in WebKit, Safari's engine, on a screen like an iPad Air 3. Needs Playwright.
+import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { extname, join, normalize } from "node:path";
+import { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const { webkit } = createRequire(join(process.env.PLAYWRIGHT_DIR ?? process.cwd(), "package.json"))("playwright");
+export const site = fileURLToPath(new URL("../site/", import.meta.url));
+const shots = fileURLToPath(new URL("../shots/", import.meta.url));
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg", ".png": "image/png", ".wav": "audio/wav", ".json": "application/json", ".webmanifest": "application/manifest+json" };
+let browser;
+before(async () => { mkdirSync(shots, { recursive: true }); browser = await webkit.launch(); });
+after(() => browser.close());
+
+/** Serves the site in a subfolder, as a real server might. `changed` replaces the content of single files. */
+async function serve() {
+  const changed = {};
+  const server = createServer((request, response) => {
+    const path = normalize(new URL(request.url, "http://x").pathname), name = path.replace(/^\/puzzle\//, "") || "index.html", file = join(site, name);
+    if (!path.startsWith("/puzzle/") || !existsSync(file)) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { "content-type": types[extname(file)] });
+    if (changed[name]) response.end(changed[name]); else createReadStream(file).pipe(response);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${server.address().port}/puzzle/`, changed, stop: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
+}
+
+export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false } = {}) {
+  const server = await serve();
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, locale: language, colorScheme: dark ? "dark" : "light", acceptDownloads: true });
+  const page = await context.newPage(), problems = [], elsewhere = [];
+  page.setDefaultTimeout(20_000);
+  page.on("pageerror", (e) => problems.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
+  page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
+  t.after(async () => { await context.close(); await server.stop(); });
+  await page.goto(server.url + query);
+  await page.waitForSelector("main");
+  // Playwright adds an inline style for each screenshot, which our security policy refuses: not a fault of the page.
+  const shot = async (name) => {
+    const already = problems.length;
+    await page.screenshot({ path: `${shots}${name}.png` });
+    await page.waitForTimeout(100);
+    problems.push(...problems.splice(already).filter((text) => !text.startsWith("Refused to apply a stylesheet")));
+  };
+  return { page, server, problems, elsewhere, shot };
+}
+
+export const version = () => readFileSync(join(site, "sw.js"), "utf8").match(/VERSION = "(\w+)"/)[1];
+/** What the app has stored, read through its own code. */
+export const stored = (page, what, ...values) => page.evaluate(async ([name, args]) => {
+  const { store } = await import("./js/store.js");
+  return store[name](...args);
+}, [what, values]);
+export const saved = async (page) => (await stored(page, "games"))[0]?.data;
+
+export async function start(page, picture, count, { rotates = false } = {}) {
+  await page.click(`[data-picture="${picture}"]`);
+  await page.click(`#size-${count}`);
+  if (rotates) await page.click("label:has(#rotates)");
+  await page.click("#start");
+  await onBoard(page);
+}
+export const onBoard = (page) => page.waitForSelector("#tray-0", { state: "visible" }).then(() => page.waitForSelector(".busy", { state: "hidden" }));
+
+/** Where a piece belongs on the fitted board. */
+export const placeOf = (page, piece) => page.evaluate(async (wanted) => {
+  const { store } = await import("./js/store.js"), { PuzzleGrid } = await import("./js/engine.js");
+  const grid = new PuzzleGrid((await store.games())[0].data.grid), home = grid.home(wanted);
+  const top = document.querySelector(".bar").getBoundingClientRect().bottom + 10, bottom = innerHeight - 116 - 60;
+  const zoom = Math.min((innerWidth - 32) / grid.width, (bottom - top) / grid.height);
+  return [(innerWidth - grid.width * zoom) / 2 + home.x * zoom, top + (bottom - top - grid.height * zoom) / 2 + home.y * zoom];
+}, piece);
+export const inTray = (index, height = 834) => [58 + index * 88, height - 54];
+
+export async function dragTo(page, from, to) {
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(from[0], from[1] - 30, { steps: 4 });
+  await page.mouse.move(...to, { steps: 8 });
+  await page.mouse.up();
+}
+
+/** Waits until the board shows pieces, judged by the pixels themselves. */
+export const painted = async (page) => (await page.waitForFunction(() => {
+  const result = [".table", ".tray"].map((name) => {
+    const canvas = document.querySelector(name), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), seen = new Set();
+    for (let i = 0; i < data.length; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
+    return seen.size;
+  });
+  return result.every((n) => n > 200) && result;
+}, null, { polling: 250 })).jsonValue();
+/** Whether every picture in view is loaded. */
+export const picturesShown = (page) => page.waitForFunction(() => {
+  const inView = [...document.querySelectorAll("main img")].filter((i) => { const r = i.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });
+  return inView.length > 0 && inView.every((i) => i.complete && i.naturalWidth > 0) && inView.length;
+}).then((handle) => handle.jsonValue());

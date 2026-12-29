@@ -1,9 +1,10 @@
 // The port must give exactly the results of the iPad app's engine.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cutOutlines, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
-import { allTexts } from "../site/js/texts.js";
+import { cutOutlines, Daily, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
+import { language, webTexts } from "../site/js/texts.js";
+import appTexts from "../site/js/app-texts.js";
 
 const vectors = JSON.parse(readFileSync(new URL("vectors.json", import.meta.url)));
 const close = (a, b, path = "") => {
@@ -67,14 +68,60 @@ test("neighbours join away from the frame and strangers do not", () => {
 });
 test("damaged saves are refused", () => {
   const save = JSON.parse(JSON.stringify(newGame()));
-  for (const change of [(s) => s.trays[0].pop(), (s) => { s.version = 2; }, (s) => s.locked.push(3)]) {
+  for (const change of [(s) => s.trays[0].pop(), (s) => { s.version = 1; }, (s) => s.locked.push(3),
+    (s) => { s.groups.push({ id: 0, pieces: [s.trays[0].pop().piece], quarterTurns: 0, offset: { x: "1", y: 0 } }); }]) {
     const damaged = structuredClone(save);
     change(damaged);
     assert.throws(() => new Game(damaged));
   }
 });
+test("only connected pieces lock", () => {
+  const game = newGame(), { columns } = game.grid, centre = 5 * columns + 5, edge = 5;
+  const place = (piece) => {
+    const home = game.grid.home(piece);
+    return game.drop(game.takeFromTray(piece, { x: home.x + 1, y: home.y + 1 }));
+  };
+  for (const piece of [centre, edge]) {
+    const { locked, joined } = place(piece);
+    assert.deepEqual([locked, joined], [[], false], "right place, but touching nothing");
+  }
+  assert.deepEqual(place(0).locked, [0], "a corner holds by itself");
+  for (let piece = 1; piece < edge - 1; piece++) assert.deepEqual(place(piece).locked, [piece]);
+  assert.deepEqual(place(edge - 1).locked, [edge - 1, edge], "the waiting piece locks with its neighbour");
+  assert.deepEqual(game.placeAtHome(centre).locked, [centre], "hints always place");
+});
+test("following the hints solves a rotated puzzle", () => {
+  const game = Game.create({ picture: "p", grid: PuzzleGrid.closest(48, 0.7), seed: 3, rotates: true });
+  for (let piece; (piece = game.nextHint()) !== null;) game.placeAtHome(piece);
+  assert.equal(game.locked.size, game.grid.pieceCount);
+});
+test("four turns come back exactly", () => {
+  const game = Game.create({ picture: "p", grid: PuzzleGrid.closest(48, 1), seed: 3, rotates: true });
+  const id = game.takeFromTray(20, { x: 100, y: 200 }), before = structuredClone(game.group(id));
+  for (let i = 0; i < 4; i++) game.rotate(id, { x: 130, y: 170 });
+  close(game.group(id), before);
+});
+test("the picture of the day visits all before repeating", () => {
+  const day = Daily.dayNumber(2026, 12, 30);
+  assert.equal(day, Math.round((Date.UTC(2026, 11, 30) - Date.UTC(2001, 0, 1)) / 86400000));
+  const start = Math.ceil(day / 67) * 67;
+  assert.equal(new Set(Array.from({ length: 67 }, (_, i) => Daily.index(start + i, 67))).size, 67);
+  for (const v of vectors.daily) {
+    assert.equal(Daily.dayNumber(v.year, v.month, v.day), v.dayNumber);
+    assert.equal(Daily.index(v.dayNumber, v.count), v.index);
+    if (v.seed !== undefined) assert.equal(Daily.seed(v.dayNumber), v.seed);
+  }
+});
 test("texts are complete in both languages", () => {
-  const holes = (text) => (text.match(/\{\d\}/g) ?? []).sort().join();
-  assert.deepEqual(Object.keys(allTexts.fr), Object.keys(allTexts.en));
-  for (const key of Object.keys(allTexts.en)) assert.equal(holes(allTexts.fr[key]), holes(allTexts.en[key]), key);
+  assert.ok(["en", "fr"].includes(language));
+  const holes = (text) => (text.match(/%(lld|@)/g) ?? []).join();
+  for (const [key, text] of Object.entries(webTexts)) assert.equal(holes(text), holes(key), key);
+  assert.deepEqual(Object.keys(appTexts.fr), Object.keys(appTexts.en));
+  // Every text used in the code has a translation.
+  const folder = new URL("../site/js/", import.meta.url), missing = [];
+  for (const file of readdirSync(folder)) {
+    if (file.endsWith("texts.js")) continue;
+    for (const [, key] of readFileSync(new URL(file, folder), "utf8").matchAll(/\b[tk]\("([^"]+)"/g)) if (!(key in webTexts) && !(key in appTexts.fr)) missing.push(`${file}: ${key}`);
+  }
+  assert.deepEqual(missing, []);
 });

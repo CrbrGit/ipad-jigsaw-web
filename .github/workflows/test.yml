@@ -14,6 +14,10 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [engine play, library, offline]
     timeout-minutes: 10
     env:
       PLAYWRIGHT_DIR: /tmp/pw
@@ -27,11 +31,11 @@ jobs:
           mkdir -p "$PLAYWRIGHT_DIR" && cd "$PLAYWRIGHT_DIR" && npm init -y >/dev/null
           npm i --no-fund --no-audit playwright@1.66.1
           npx playwright install --with-deps webkit
-      - run: scripts/test.sh
+      - run: scripts/test.sh ${{ matrix.suite }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: shots
+          name: shots ${{ matrix.suite }}
           path: shots
           if-no-files-found: ignore
           retention-days: 7

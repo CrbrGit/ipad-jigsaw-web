@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
-# Runs all tests. Needs Node; the browser tests need Playwright with WebKit, found through PLAYWRIGHT_DIR.
+# Runs all tests, or only the suites named: engine, play, library, offline. Needs Node; the browser tests need Playwright with WebKit, found through PLAYWRIGHT_DIR.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 scripts/stamp.py --check
-node --test --test-timeout=90000 --test-reporter=spec tests/*.test.mjs
+[ $# -gt 0 ] || set -- engine play library offline
+for suite in "$@"; do
+  shift
+  set -- "$@" "tests/$suite.test.mjs"
+done
+node --test --test-timeout=90000 --test-reporter=spec "$@"

@@ -1,7 +1,7 @@
 // Draws every piece once, side by side on a few large sheets, so the board only has to copy rectangles.
 import { cutOutlines } from "./engine.js";
 
-const MARGIN = 0.36, MAX_SHEET = 4096;
+const MARGIN = 0.4, MAX_SHEET = 4096;
 
 const newCanvas = (width, height) => Object.assign(document.createElement("canvas"), { width, height });
 
@@ -42,6 +42,8 @@ class Sheets {
     body(ctx);
     ctx.restore();
   }
+  /** iPadOS limits the memory of all canvases together, so it is given back at once. */
+  release() { for (const { canvas } of this.contexts) canvas.width = canvas.height = 0; }
   /** Copies one piece so that its centre lands on (x, y) of `target`, in the target's units. */
   copy(target, piece, x, y, size = 1) {
     const [ctx, sx, sy] = this.#place(piece), w = this.width / this.scale * size, h = this.height / this.scale * size;
@@ -69,6 +71,8 @@ export class Pieces {
     this.faces = new Sheets(this.grid.pieceCount, width, height, this.scale);
     this.shadows = new Sheets(this.grid.pieceCount, width, height, this.scale / 2);
   }
+
+  release() { this.faces.release(); this.shadows.release(); }
 
   async draw(onProgress) {
     const count = this.grid.pieceCount;

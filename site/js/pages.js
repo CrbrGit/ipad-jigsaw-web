@@ -1,0 +1,179 @@
+// The four pages of the app. Each returns its content, freshly read from the store.
+import { createBackup, photoRecord, readBackup } from "./backup.js";
+import { chooseCrop } from "./crop.js";
+import { Daily } from "./engine.js";
+import { offline, runningVersion } from "./offline.js";
+import { catalog, decode, exists, forget, photoTitle, pictureFile, thumbnail, title } from "./pictures.js";
+import { asFile, figure, tableChoice } from "./play.js";
+import { change, settings } from "./settings.js";
+import { today } from "./setup.js";
+import { store } from "./store.js";
+import { clock, date, k, language, percent, t } from "./texts.js";
+import { button, choices, confirmed, el, icon, iconButton, inform, sheet, shareFile, toggle } from "./ui.js";
+
+const CATEGORIES = [["all", k("All"), "grid"], ["nature", k("Nature"), "nature"], ["animals", k("Animals"), "animals"], ["cities", k("Cities"), "cities"],
+  ["art", k("Art"), "art"], ["space", k("Space"), "space"], ["food", k("Food"), "food"]];
+let category = "all";
+
+const image = (src) => el("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: false });
+
+function card(id, name, photos, { progress, done, extra, ...properties }) {
+  return el("button", { type: "button", class: "card", ...properties },
+    el("span", { class: "frame" }, image(thumbnail(id, photos)),
+      progress !== undefined ? el("progress", { max: 1, value: progress, "aria-label": t("In progress, %@", percent(progress)) }) : null,
+      done ? el("span", { class: "badge", role: "img", "aria-label": t("Finished") }, icon("check")) : null),
+    el("span", { class: "name" }, name), extra);
+}
+
+export async function puzzlesPage({ choose, resume }) {
+  const [games, finished, photos] = await Promise.all([store.games(), store.finished(), store.photos()]);
+  const progress = new Map(games.map((g) => [g.picture, g.progress])), done = new Set(finished.map((f) => f.picture));
+  const daily = catalog[Daily.index(today(), catalog.length)];
+  const grid = el("div", { class: "grid" });
+  const fill = () => grid.replaceChildren(...catalog.filter((p) => category === "all" || p.category === category)
+    .map((p) => card(p.id, title(p.id), photos, { progress: progress.get(p.id), done: done.has(p.id), onclick: () => choose(p.id), "data-picture": p.id })));
+  fill();
+  const open = games.filter((g) => exists(g.picture, photos));
+  return el("div", { class: "page" },
+    el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(`thumbs/${daily.id}.jpg`),
+      el("span", { class: "caption" }, el("small", {}, t("Puzzle of the Day")), el("b", {}, title(daily.id)), el("small", {}, date(Date.now(), { weekday: "long", day: "numeric", month: "long" })))),
+    open.length ? [el("h2", {}, t("Continue")), el("div", { class: "strip" }, ...open.map((g) => card(g.picture, title(g.picture), photos, {
+      progress: g.progress, "data-continue": g.picture, onclick: () => resume(g.picture),
+    })))] : null,
+    choices(t("Puzzles"), CATEGORIES.map(([id, name, symbol]) => [id, el("span", {}, icon(symbol), t(name)), {}]), category, (id) => { category = id; fill(); }, "chips"),
+    grid);
+}
+
+export async function photosPage({ choose, show }) {
+  const [photos, games, finished] = await Promise.all([store.photos(), store.games(), store.finished()]);
+  const progress = new Map(games.map((g) => [g.picture, g.progress])), done = new Set(finished.map((f) => f.picture));
+  const add = async (file) => {
+    if (!file) return;
+    const picture = await decode(file);
+    if (!picture || Math.min(picture.naturalWidth, picture.naturalHeight) < 200) { await inform(t("This picture could not be opened")); return; }
+    const part = await chooseCrop(picture);
+    if (!part) return;
+    try {
+      const photo = await photoRecord(picture, part);
+      await store.addPhoto(photo);
+      await show();
+      choose(photo.id);
+    } catch (error) {
+      console.error(error);
+      await inform(t("This picture could not be opened"), t("Check that this iPad has free storage."));
+    }
+  };
+  const input = el("input", { type: "file", accept: "image/*", hidden: true, id: "photo-file", onchange: () => { const [file] = input.files; input.value = ""; add(file); } });
+  const pick = button(t("Choose Photo"), () => input.click(), { class: "main", id: "choose-photo" });
+  const remove = async (photo) => {
+    const text = t("Its puzzle in progress and finished results are removed too. The original photo is not touched.");
+    if (!await confirmed(t("Delete this picture?"), text, t("Delete Picture"))) return;
+    await store.removePhoto(photo.id);
+    forget(photo.id);
+    show();
+  };
+  const page = el("div", { class: "page" }, input, photos.length
+    ? [el("div", {}, pick), el("div", { class: "grid" }, ...photos.map((photo) => el("div", { class: "own" },
+      card(photo.id, photoTitle(photo), photos, { progress: progress.get(photo.id), done: done.has(photo.id), onclick: () => choose(photo.id), "data-picture": photo.id }),
+      iconButton("trash", t("Delete"), () => remove(photo)))))]
+    : el("div", { class: "empty" }, icon("photos"), el("h2", {}, t("Make puzzles from your own pictures")),
+      el("p", {}, t("Choose a photo or a file, or drop a picture here. It stays on this iPad.")), pick,
+      navigator.standalone === false ? el("p", { class: "note" }, t("Install the app first: photos and results are kept separately in Safari.")) : null));
+  page.addEventListener("dragover", (e) => { e.preventDefault(); page.classList.add("target"); });
+  page.addEventListener("dragleave", () => page.classList.remove("target"));
+  page.addEventListener("drop", (e) => { e.preventDefault(); page.classList.remove("target"); add(e.dataTransfer.files[0]); });
+  return page;
+}
+
+/** Real piece counts differ slightly from the size chosen, hence the lower thresholds. */
+export function milestones(finished) {
+  const pieces = finished.reduce((sum, f) => sum + f.pieces, 0);
+  return [
+    [k("First puzzle"), finished.length >= 1], [k("10 puzzles"), finished.length >= 10], [k("50 puzzles"), finished.length >= 50],
+    [k("1,000 pieces placed"), pieces >= 1000], [k("10,000 pieces placed"), pieces >= 10_000],
+    [k("A 500-piece puzzle"), finished.some((f) => f.pieces >= 450)],
+    [k("100 pieces without a hint"), finished.some((f) => f.pieces >= 90 && f.hints === 0)],
+    [k("A puzzle with rotated pieces"), finished.some((f) => f.rotates)],
+  ];
+}
+
+export async function finishedPage({ choose, show }) {
+  const [all, photos] = await Promise.all([store.finished(), store.photos()]);
+  const finished = all.filter((f) => exists(f.picture, photos));
+  if (!finished.length) return el("div", { class: "empty" }, icon("trophy"), el("h2", {}, t("No finished puzzles yet")), el("p", {}, t("Every puzzle you complete is kept here.")));
+  const minutes = Math.floor(finished.reduce((sum, f) => sum + f.seconds, 0) / 60);
+  const details = async (item) => {
+    const file = await pictureFile(item.picture), picture = file && await decode(file);
+    if (picture) picture.alt = title(item.picture);
+    const row = (label, value) => el("div", { class: "line" }, el("span", {}, label), el("b", {}, value));
+    const answer = await sheet(title(item.picture), (close) => [
+      picture ? el("div", { class: "large-picture" }, picture) : null,
+      el("div", { class: "list" }, row(t("Finished"), date(item.finishedAt, { dateStyle: "long", timeStyle: "short" })), row(t("Pieces"), String(item.pieces)),
+        row(t("Time"), clock(item.seconds)), row(t("Hints"), String(item.hints)), row(t("Rotated pieces"), item.rotates ? t("Yes") : t("No"))),
+      el("footer", { class: "row" }, file ? button(t("Share"), () => shareFile(asFile(file, item.picture))) : null, button(t("Play Again"), () => close("again"), { class: "main", id: "again" })),
+    ], { actions: (close) => [iconButton("trash", t("Delete"), async () => { if (await confirmed(t("Remove this result?"), "", t("Remove"))) close("remove"); }, { class: "plain" })] });
+    if (answer === "again") choose(item.picture);
+    if (answer === "remove") { await store.removeFinished(item.id); show(); }
+  };
+  return el("div", { class: "page" },
+    el("section", { class: "panel" },
+      el("div", { class: "figures" }, figure(finished.length.toLocaleString(language), t("Puzzles finished")), figure(finished.reduce((sum, f) => sum + f.pieces, 0).toLocaleString(language), t("Pieces placed")),
+        figure(minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`, t("Time played"))),
+      el("h3", {}, t("Milestones")),
+      el("ul", { class: "milestones" }, ...milestones(finished).map(([name, reached]) => el("li", { class: reached ? "reached" : "", "aria-label": `${t(name)}: ${reached ? t("Reached") : t("Not reached yet")}` }, icon("star"), t(name))))),
+    el("div", { class: "grid" }, ...finished.map((item) => card(item.picture, title(item.picture), photos, {
+      "data-finished": item.picture, onclick: () => details(item),
+      extra: el("small", {}, `${t("%lld pieces", item.pieces)} · ${clock(item.seconds)} · ${date(item.finishedAt, { day: "numeric", month: "short" })}`),
+    }))));
+}
+
+const credits = () => sheet(t("Picture Credits"), () => [
+  el("div", { class: "list credits" }, ...catalog.map((p) => el("div", { class: "line" }, el("img", { src: `thumbs/${p.id}.jpg`, alt: "", loading: "lazy" }),
+    el("span", {}, el("b", {}, title(p.id)), el("small", {}, `${p.author} · ${p.license}`), el("small", { class: "source" }, p.source))))),
+  el("p", { class: "note" }, t("NASA pictures are used under NASA's media guidelines. NASA does not endorse this app.")),
+]);
+
+export async function settingsPage({ show }) {
+  const saveBackup = async (e) => {
+    const opener = e.currentTarget;
+    opener.disabled = true;
+    opener.textContent = t("Preparing…");
+    try {
+      const file = await createBackup();
+      // A second tap, because the share window may only open directly after one.
+      await sheet(t("Backup"), (close) => [el("p", {}, t("The backup is ready.")),
+        el("footer", { class: "row" }, button(t("Save Backup"), async () => { await shareFile(file); close(); }, { class: "main", id: "save-backup" }))], { className: "small" });
+    } catch (error) { console.error(error); await inform(t("Your data could not be read")); }
+    show();
+  };
+  const input = el("input", { type: "file", accept: ".json,application/json", hidden: true, id: "backup-file", onchange: async () => {
+    const [file] = input.files;
+    input.value = "";
+    if (!file) return;
+    let backup;
+    try { backup = await readBackup(file); } catch { await inform(t("This file is not a usable backup")); return; }
+    const content = t("%lld puzzles in progress, %lld results, %lld photos", backup.games.length, backup.finished.length, backup.photos.length);
+    if (!await confirmed(t("Add this backup to what is on this device?"), content, t("Restore"), false)) return;
+    try {
+      await store.merge(backup);
+      for (const photo of backup.photos) forget(photo.id);
+      change(backup.settings);
+      await inform(t("The backup was restored."));
+    } catch (error) { console.error(error); await inform(t("Your progress could not be saved"), t("Check that this iPad has free storage.")); }
+    show();
+  } });
+  const version = await runningVersion();
+  return el("div", { class: "page narrow" },
+    el("h3", {}, t("Playing")),
+    el("div", { class: "list" }, toggle(t("Sounds"), null, settings.sounds, (sounds) => change({ sounds }), { id: "sounds" }), toggle(t("Show Timer"), null, settings.showTimer, (showTimer) => change({ showTimer })),
+      el("div", { class: "line" }, el("span", {}, t("Table")), tableChoice())),
+    el("h3", {}, t("Offline")),
+    el("div", { class: "list" }, el("p", { id: "offline-status", role: "status", "data-ready": String(offline.ready) }, offline.text),
+      navigator.standalone === false ? el("p", {}, t("To install: Share button, then “Add to Home Screen”.")) : null),
+    el("h3", {}, t("Backup")),
+    el("div", { class: "list" }, el("p", {}, t("A backup holds your puzzles in progress, results and photos.")),
+      el("div", { class: "row" }, button(t("Create Backup"), saveBackup, { id: "create-backup" }), button(t("Restore Backup"), () => input.click(), { id: "restore-backup" })), input),
+    el("div", { class: "list" }, button(t("Picture Credits"), credits, { class: "link", id: "credits" })),
+    el("p", { class: "note" }, t("No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself; your pictures and results stay on this device.")),
+    version ? el("p", { class: "note" }, t("Version %@", version)) : null);
+}

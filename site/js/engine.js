@@ -65,6 +65,10 @@ export class PuzzleGrid {
     const c = this.column(piece), r = this.row(piece);
     return c === 0 || r === 0 || c === this.columns - 1 || r === this.rows - 1;
   }
+  isCorner(piece) {
+    const c = this.column(piece), r = this.row(piece);
+    return (c === 0 || c === this.columns - 1) && (r === 0 || r === this.rows - 1);
+  }
   neighbours(piece) {
     const c = this.column(piece), r = this.row(piece), result = [];
     if (r > 0) result.push(piece - this.columns);
@@ -90,37 +94,63 @@ const straight = (from, to) => {
   }] };
 };
 
-const tab = (from, to, style, random) => {
+// Half width, height, neck, roundness: round, wide, slim, pointed, large.
+const KNOBS = [[0.115, 0.235, 0.52, 0.58], [0.150, 0.205, 0.50, 0.72], [0.085, 0.250, 0.62, 0.62], [0.120, 0.265, 0.46, 0.34], [0.140, 0.270, 0.58, 0.60]];
+const VARIATION = {
+  classic: { position: 0.15, size: 0.12, asymmetry: 0.2, roundness: 0.08, lean: 0.035, bow: 0.05, room: 0.25 },
+  irregular: { position: 0.17, size: 0.18, asymmetry: 0.32, roundness: 0.12, lean: 0.05, bow: 0.08, room: 0.27 },
+};
+
+/** Shoulder, neck, head in two halves, neck, shoulder. See "Cut" in the iPad app's shared/SPEC.md. */
+const tab = (from, to, unit, style, random) => {
+  const vary = VARIATION[style];
   const side = (random.next() & 1) === 0 ? 1 : -1;
-  const classic = style === "classic", wobble = classic ? 0.025 : 0.045;
-  const t = (classic ? 0.1 : 0.095) + random.jitter(classic ? 0.004 : 0.012);
-  const a = random.jitter(wobble), b = random.jitter(wobble), c = random.jitter(wobble);
-  const d = random.jitter(wobble), e = random.jitter(wobble);
-  const along = { x: to.x - from.x, y: to.y - from.y }, across = { x: -along.y * side, y: along.x * side };
+  const [halfWidth, tall, slim, roundness] = KNOBS[random.below(KNOBS.length)];
+  const dx = to.x - from.x, dy = to.y - from.y, length = Math.sqrt(dx * dx + dy * dy);
+  let centre = (0.5 + random.jitter(vary.position)) * length;
+  const width = halfWidth * (1 + random.jitter(vary.size)) * unit;
+  const asymmetry = random.jitter(vary.asymmetry), left = width * (1 + asymmetry), right = width * (1 - asymmetry);
+  const neck = width * slim * (1 + random.jitter(vary.size));
+  const height = tall * (1 + random.jitter(vary.size)) * unit;
+  const k = roundness + random.jitter(vary.roundness);
+  const lean = random.jitter(vary.lean) * unit;
+  const bow1 = random.jitter(vary.bow) * unit, bow2 = random.jitter(vary.bow) * unit;
+  const room = Math.min(vary.room * unit + Math.max(left, right) + Math.abs(lean), length / 2);
+  centre = Math.min(Math.max(centre, room), length - room);
+
+  const along = { x: dx / length, y: dy / length }, across = { x: -along.y * side, y: along.x * side };
   const at = (l, w) => ({ x: from.x + along.x * l + across.x * w, y: from.y + along.y * l + across.y * w });
+  const curve = (control1, control2, end) => ({ control1, control2, end });
+  const neckAt = 0.3 * height, widest = 0.66 * height, rise = widest - neckAt;
+  const neckLeft = centre - neck + 0.3 * lean, neckRight = centre + neck + 0.3 * lean;
+  const top = centre + lean, headLeft = top - left, headRight = top + right, shoulder = widest + k * (height - widest);
   return { start: from, curves: [
-    { control1: at(0.2, a), control2: at(0.5 + b + d, -t + c), end: at(0.5 - t + b, t + c) },
-    { control1: at(0.5 - 2 * t + b - d, 3 * t + c), control2: at(0.5 + 2 * t + b - d, 3 * t + c), end: at(0.5 + t + b, t + c) },
-    { control1: at(0.5 + b + d, -t + c), control2: at(0.8, e), end: to },
+    curve(at(neckLeft * 0.5, bow1), at(neckLeft, -0.12 * height), at(neckLeft, neckAt)),
+    curve(at(neckLeft, neckAt + 0.35 * rise), at(headLeft, widest - 0.55 * rise), at(headLeft, widest)),
+    curve(at(headLeft, shoulder), at(top - k * left, height), at(top, height)),
+    curve(at(top + k * right, height), at(headRight, shoulder), at(headRight, widest)),
+    curve(at(headRight, widest - 0.55 * rise), at(neckRight, neckAt + 0.35 * rise), at(neckRight, neckAt)),
+    curve(at(neckRight, -0.12 * height), at((neckRight + length) / 2, bow2), to),
   ] };
 };
 
 /** One closed outline per piece, row by row, clockwise from the top left corner. */
 export function cutOutlines(grid, style, seed) {
   const random = new SeededRandom(seed), { columns, rows } = grid;
+  const unit = Math.min(grid.cellWidth, grid.cellHeight);
   const corners = [], horizontal = [], vertical = [], outlines = [];
   for (let r = 0; r <= rows; r++) {
     corners.push([]);
     for (let c = 0; c <= columns; c++) {
       const point = { x: c * grid.cellWidth, y: r * grid.cellHeight };
       if (style === "irregular" && r > 0 && r < rows && c > 0 && c < columns) {
-        point.x += random.jitter(0.09) * grid.cellWidth;
-        point.y += random.jitter(0.09) * grid.cellHeight;
+        point.x += random.jitter(0.05) * grid.cellWidth;
+        point.y += random.jitter(0.05) * grid.cellHeight;
       }
       corners[r].push(point);
     }
   }
-  const side = (from, to, border) => border ? straight(from, to) : tab(from, to, style, random);
+  const side = (from, to, border) => border ? straight(from, to) : tab(from, to, unit, style, random);
   for (let r = 0; r <= rows; r++) {
     horizontal.push([]);
     for (let c = 0; c < columns; c++) horizontal[r].push(side(corners[r][c], corners[r][c + 1], r === 0 || r === rows));
@@ -140,7 +170,7 @@ export function cutOutlines(grid, style, seed) {
   return outlines;
 }
 
-const TRAYS = 4, SNAP = 0.24;
+const TRAYS = 4, SNAP = 0.24, VERSION = 2;
 
 /** All rules and state of one puzzle. `toJSON` is the save format shared with the iPad app. */
 export class Game {
@@ -149,7 +179,7 @@ export class Game {
     const order = random.shuffled(Array.from({ length: grid.pieceCount }, (_, i) => i));
     const main = order.map((piece) => ({ piece, quarterTurns: rotates ? random.below(4) : 0 }));
     return new Game({
-      version: 1, picture, grid, style, seed, rotates, locked: [], groups: [],
+      version: VERSION, picture, grid, style, seed, rotates, locked: [], groups: [],
       trays: [main, ...Array.from({ length: TRAYS - 1 }, () => [])],
       hintsUsed: 0, moves: 0, elapsedSeconds: 0, nextGroupID: 0,
     });
@@ -162,7 +192,8 @@ export class Game {
     this.locked = new Set(save.locked);
     const all = [...this.locked, ...this.groups.flatMap((g) => g.pieces), ...this.trays.flat().map((t) => t.piece)];
     all.sort((a, b) => a - b);
-    if (this.version !== 1 || this.trays.length !== TRAYS || all.length !== this.grid.pieceCount || all.some((p, i) => p !== i)) {
+    if (this.version !== VERSION || this.trays.length !== TRAYS || all.length !== this.grid.pieceCount || all.some((p, i) => p !== i)
+      || !this.groups.every((g) => Number.isFinite(g.offset?.x) && Number.isFinite(g.offset?.y) && [0, 1, 2, 3].includes(g.quarterTurns))) {
       throw new Error("Unusable save");
     }
   }
@@ -211,17 +242,46 @@ export class Game {
     if (group) group.offset = { x: group.offset.x + dx, y: group.offset.y + dy };
   }
 
-  /** Ends a move: joins matching neighbours in reach and locks into the picture when in place. */
-  drop(id) {
+  /** One quarter turn clockwise around a table point. Call `drop` afterwards to let it snap. */
+  rotate(id, pivot) {
+    const group = this.group(id);
+    if (!this.rotates || !group) return;
+    const turned = rotated({ x: group.offset.x - pivot.x, y: group.offset.y - pivot.y }, 1);
+    group.offset = { x: turned.x + pivot.x, y: turned.y + pivot.y };
+    group.quarterTurns = (group.quarterTurns + 1) % 4;
+  }
+
+  rotateInTray(piece) {
+    const entry = this.rotates && this.trays.flat().find((t) => t.piece === piece);
+    if (entry) entry.quarterTurns = (entry.quarterTurns + 1) % 4;
+  }
+
+  shuffleTray(tray, seed) { this.trays[tray] = new SeededRandom(seed).shuffled(this.trays[tray]); }
+
+  /** In its final place and, unless `anywhere`, held there by a corner or a locked neighbour. */
+  #holds(group, anywhere = false) {
+    return group.quarterTurns === 0 && Math.hypot(group.offset.x, group.offset.y) <= this.snapDistance
+      && (anywhere || group.pieces.some((p) => this.grid.isCorner(p) || this.grid.neighbours(p).some((n) => this.locked.has(n))));
+  }
+
+  #lock(group) {
+    for (const piece of group.pieces) this.locked.add(piece);
+    this.groups.splice(this.groups.indexOf(group), 1);
+    return group.pieces;
+  }
+
+  /** Ends a move: joins matching neighbours in reach, and locks what holds. A right but unconnected piece gives no sign of it. */
+  drop(id, anywhere = false) {
     const result = { group: id, locked: [], joined: false };
     const group = this.group(id);
     if (!group) return { ...result, group: null };
     this.moves++;
     for (;;) {
-      if (group.quarterTurns === 0 && Math.hypot(group.offset.x, group.offset.y) <= this.snapDistance) {
-        for (const piece of group.pieces) this.locked.add(piece);
-        this.groups.splice(this.groups.indexOf(group), 1);
-        return { group: null, locked: [...group.pieces], joined: result.joined };
+      if (this.#holds(group, anywhere)) {
+        result.locked.push(...this.#lock(group));
+        // Pieces that were waiting next to it in the right place now hold as well.
+        for (let next; (next = this.groups.find((g) => this.#holds(g)));) result.locked.push(...this.#lock(next));
+        return { ...result, group: null };
       }
       const other = this.#nearestMatch(group);
       if (!other) return result;
@@ -246,12 +306,37 @@ export class Game {
     return best;
   }
 
+  /** The most useful piece to place next: touching what is already placed, then corners, then edges. */
+  nextHint() {
+    let best = null, most = -1;
+    for (let piece = 0; piece < this.grid.pieceCount; piece++) {
+      if (this.locked.has(piece)) continue;
+      const score = (this.grid.neighbours(piece).some((n) => this.locked.has(n)) ? 4 : 0)
+        + (this.grid.isCorner(piece) ? 2 : 0) + (this.grid.isEdge(piece) ? 1 : 0);
+      if (score > most) { most = score; best = piece; }
+    }
+    return best;
+  }
+
+  /** Puts a piece, with everything joined to it, straight into the picture. */
   placeAtHome(piece) {
-    if (this.locked.has(piece)) return;
+    if (this.locked.has(piece)) return { group: null, locked: [], joined: false };
     const id = this.groups.find((g) => g.pieces.includes(piece))?.id ?? this.takeFromTray(piece, this.grid.home(piece));
-    const group = this.group(id);
-    group.quarterTurns = 0;
-    group.offset = { x: 0, y: 0 };
-    this.drop(id);
+    Object.assign(this.group(id), { quarterTurns: 0, offset: { x: 0, y: 0 } });
+    return this.drop(id, true);
   }
 }
+
+/** The picture of the day, chosen on the device: every picture comes up once before any repeats. */
+export const Daily = {
+  /** Days since 1 January 2001. */
+  dayNumber(year, month, day) {
+    const y = month <= 2 ? year - 1 : year, m = month <= 2 ? month + 9 : month - 3, whole = Math.floor;
+    return 365 * y + whole(y / 4) - whole(y / 100) + whole(y / 400) + whole((153 * m + 2) / 5) + day - 1 - 730791;
+  },
+  index(day, count) {
+    const safe = Math.max(0, day);
+    return new SeededRandom(Math.floor(safe / count)).shuffled(Array.from({ length: count }, (_, i) => i))[safe % count];
+  },
+  seed: (day) => (Math.max(0, day) ^ 0xDA110000) >>> 0,
+};

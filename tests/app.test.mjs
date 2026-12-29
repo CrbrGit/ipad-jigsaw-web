@@ -35,7 +35,14 @@ async function visit(t, { language = "en-GB", query = "", size = { width: 1112, 
   page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
   t.after(async () => { await context.close(); await server.stop(); });
   await page.goto(server.url + query);
-  return { page, server, problems, elsewhere, shot: (name) => page.screenshot({ path: `${shots}${name}.png`, caret: "initial" }) };
+  // Playwright adds an inline style for each screenshot, which our security policy refuses: not a fault of the page.
+  const shot = async (name) => {
+    const already = problems.length;
+    await page.screenshot({ path: `${shots}${name}.png` });
+    await page.waitForTimeout(100);
+    problems.push(...problems.splice(already).filter((text) => !text.startsWith("Refused to apply a stylesheet")));
+  };
+  return { page, server, problems, elsewhere, shot };
 }
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("jigsaw-prototype-save")));
 const start = async (page, count) => {
@@ -193,7 +200,16 @@ test("works with the server switched off", async (t) => {
   assert.equal((await saved(page)).trays[0].length, before.trays[0].length - 1, "still playable");
 });
 
-test("an unknown language gets English", async (t) => {
-  const { page } = await visit(t, { language: "de-DE" });
+test("an unknown language gets English, and playing causes no errors", async (t) => {
+  // No screenshots here, so nothing is filtered out of the problems.
+  const { page, problems, elsewhere } = await visit(t, { language: "de-DE" });
   assert.equal(await page.textContent("#back"), "Back");
+  await start(page, 100);
+  await dragTo(page, [60, 780], [400, 300]);
+  await painted(page);
+  await page.click("#edges");
+  await page.click("#fit");
+  await page.click("#back");
+  assert.deepEqual(problems, []);
+  assert.deepEqual(elsewhere, []);
 });

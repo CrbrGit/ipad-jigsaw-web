@@ -35,13 +35,33 @@ async function visit(t, { language = "en-GB", query = "", size = { width: 1112, 
   page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
   t.after(async () => { await context.close(); await server.stop(); });
   await page.goto(server.url + query);
-  return { page, server, problems, elsewhere, shot: (name) => page.screenshot({ path: `${shots}${name}.png` }) };
+  return { page, server, problems, elsewhere, shot: (name) => page.screenshot({ path: `${shots}${name}.png`, caret: "initial" }) };
 }
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("jigsaw-prototype-save")));
 const start = async (page, count) => {
   await page.click(`[data-pieces="${count}"]`);
   await page.waitForSelector("#busy", { state: "hidden" });
 };
+/** Waits until the board shows pieces, judged by the pixels themselves. Returns the number of colours in table and tray. */
+const painted = async (page) => (await page.waitForFunction(() => {
+  const colours = (id) => {
+    const canvas = document.getElementById(id), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    const seen = new Set();
+    for (let i = 0; i < data.length; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
+    return seen.size;
+  };
+  const result = [colours("table"), colours("tray")];
+  return result.every((n) => n > 200) && result;
+}, null, { timeout: 15_000, polling: 250 })).jsonValue();
+/** Whether the picture on the menu is really drawn, not just loaded. */
+const menuPicture = (page) => page.evaluate(async () => {
+  const picture = document.getElementById("picture");
+  await picture.decode();
+  const ctx = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }).getContext("2d");
+  ctx.drawImage(picture, 0, 0, 64, 64);
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return new Set(new Uint32Array(ctx.getImageData(0, 0, 64, 64).data.buffer)).size;
+});
 const dragTo = async (page, from, to) => {
   await page.mouse.move(...from);
   await page.mouse.down();
@@ -64,6 +84,7 @@ test("drag, scroll, save and resume", async (t) => {
   let game = await saved(page);
   assert.equal(game.trays[0].length, count - 2);
   assert.equal(game.groups.length + game.locked.length, 2);
+  await painted(page);
   await shot("board");
 
   // Sideways in the tray scrolls and takes nothing out.
@@ -153,16 +174,23 @@ test("works with the server switched off", async (t) => {
   await page.waitForSelector("#offline[data-ready]", { timeout: 20_000 });
   await start(page, 100);
   await dragTo(page, [60, 1060], [400, 400]);
+  const before = await saved(page);
+  assert.equal(before.groups.length, 1);
   await server.stop();
   await assert.rejects(fetch(server.url));
   await page.reload();
   await page.waitForSelector("#offline[data-ready]", { timeout: 20_000 });
+  assert.ok(await menuPicture(page) > 200, "the picture is drawn");
+  await page.waitForTimeout(500);
   await shot("offline-menu-fr");
   assert.match(await page.textContent("#continue"), /Continuer/);
   await page.click("#continue");
   await page.waitForSelector("#busy", { state: "hidden" });
-  assert.equal(await page.evaluate(() => document.getElementById("picture").naturalWidth), 2560);
+  t.diagnostic(`colours drawn offline: table and tray ${await painted(page)}`);
   await shot("offline-board-fr");
+  assert.deepEqual((await saved(page)).groups, before.groups);
+  await dragTo(page, [60, 1060], [500, 600]);
+  assert.equal((await saved(page)).trays[0].length, before.trays[0].length - 1, "still playable");
 });
 
 test("an unknown language gets English", async (t) => {

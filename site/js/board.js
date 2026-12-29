@@ -387,12 +387,13 @@ export class Board {
         const t = (now - start) / 1000;
         if (t > seconds / 2) break;
         animate(t);
-        // Reading a pixel makes the browser finish drawing, so slow frames cannot hide.
-        this.table.getImageData(0, 0, 1, 1);
       }
-      times.splice(0, 5);
+      // Reading a pixel waits for all drawing still queued, so a backlog counts too. Only once: it is slow in itself.
+      this.table.getImageData(0, 0, 1, 1);
+      this.lifted.getImageData(0, 0, 1, 1);
+      const fps = 1000 * times.length / (performance.now() - start);
       times.sort((a, b) => a - b);
-      return { fps: 1000 * times.length / times.reduce((a, b) => a + b, 0), slow: times[Math.floor(times.length * 0.95)] };
+      return { fps, slow: times[Math.floor(times.length * 0.95)] };
     };
     this.testing = true;
     this.game = scattered;

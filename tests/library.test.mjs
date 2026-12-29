@@ -111,6 +111,7 @@ test("finished puzzles, statistics, and a backup moved to another device", async
   await shot("finished-dark");
   await page.click(`[data-finished="${PICTURE}"]`);
   await page.waitForSelector("#again");
+  assert.ok(await page.evaluate(() => { const d = document.querySelector(".sheet"); return d.scrollHeight <= d.clientHeight; }), "nothing is cut off");
   await shot("finished-detail");
   await page.click(".sheet [aria-label=Close]");
   await page.click("#tab-settings");

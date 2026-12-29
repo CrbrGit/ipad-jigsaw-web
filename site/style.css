@@ -67,7 +67,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .sheet footer button { flex: 1; max-width: 320px; }
 .preview, .crop canvas { display: block; margin: auto; max-width: 100%; border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / .3); } .crop canvas { touch-action: none; cursor: grab; }
 .best { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--soft); font-size: .9rem; } .best svg { color: #e08600; fill: currentColor; width: 1.2em; height: 1.2em; }
-.large-picture img { display: block; margin: auto; max-width: 100%; max-height: 46vh; border-radius: 10px; }
+.large-picture img { display: block; margin: auto; max-width: 100%; max-height: 34vh; border-radius: 10px; }
 .credits img { width: 74px; height: 56px; object-fit: cover; border-radius: 8px; } .credits .line { justify-content: flex-start; } .credits span { min-width: 0; } .credits small { display: block; } .credits .source { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .box { max-width: min(440px, calc(100vw - 32px)); text-align: center; } .box[open] { display: grid; gap: 14px; } .box p { color: var(--soft); white-space: pre-line; }
 input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; margin: 0; }
@@ -87,5 +87,6 @@ input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; 
 .busy { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 24px; border-radius: 24px; background: rgb(0 0 0 / .72); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .finish { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; gap: 16px; justify-items: center; text-align: center; width: max-content; max-width: calc(100vw - 32px); padding: 24px 40px; border-radius: 30px; color: var(--text); background: var(--card); box-shadow: 0 12px 50px rgb(0 0 0 / .5); }
 .finish h2 { font-size: 1.8rem; } .finish .figure { justify-items: center; }
+@media (prefers-color-scheme: dark) { dialog { --back: #1c1c1e; --card: #2c2c2e; } }
 @media (prefers-reduced-motion: no-preference) { .finish { animation: rise .45s ease-out; } @keyframes rise { from { opacity: 0; translate: 0 40px; } } }
 @media (max-width: 700px) { .tabs span, .wide { display: none; } .sizes { flex-wrap: wrap; } .sizes button { flex: 1 0 60px; } .bar, .tray-bar { gap: 6px; } .menu { min-width: 250px; } }

@@ -1,6 +1,6 @@
 // Stores the whole game on the device and serves it from there, online or not.
 // VERSION and FILES are written by scripts/stamp.py; a new version is fetched in the background and used at the next launch.
-const VERSION = "6dfabb63f67b";
+const VERSION = "79f439c2df63";
 const FILES = ["./", "icon-180.png", "icon-192.png", "icon-512.png", "js/board.js", "js/engine.js", "js/main.js", "js/pieces.js", "js/texts.js", "manifest.webmanifest", "picture.jpg", "style.css"];
 const PREFIX = `jigsaw-web ${self.registration.scope} `;
 const CACHE = PREFIX + VERSION;

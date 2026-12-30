@@ -134,7 +134,7 @@ test("the pictures of the coming days stay planned", () => {
   // Everything comes once before anything repeats, removed pictures never.
   const seen = [];
   for (let i = 0; i < 101; i++) { last = day(last); seen.push(last.picture); fill(more.filter((id) => id !== "p50")); }
-  assert.equal(new Set(seen).size, 100);
+  assert.equal(new Set(seen.slice(0, 100)).size, 100);
   assert.equal(seen[100], "p0", "then the one shown longest ago");
   assert.ok(!seen.includes("p50"));
   assert.ok(last.queue.length === 20);

@@ -259,7 +259,10 @@ def main():
     if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ["--once"]):
         sys.exit(__doc__)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-    library = Library(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    try:
+        library = Library(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))
+    except PermissionError:
+        sys.exit(f"User {os.getuid()} may not write to {sys.argv[2]}: change the owner of that folder, or `user` in compose.yaml")
     if sys.argv[3:]:
         library.update(settle=False)
         return None

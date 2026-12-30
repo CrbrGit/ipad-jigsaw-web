@@ -211,13 +211,31 @@ const finish = async (page) => {
   await page.waitForSelector("canvas.show");
 };
 
+/** Top and bottom of what is drawn on the table, judged by its middle column against the plain table in the corner. */
+const area = (page) => page.evaluate(() => {
+  const canvas = document.querySelector("canvas.table"), ctx = canvas.getContext("2d"), { data } = ctx.getImageData(canvas.width >> 1, 0, 1, canvas.height), [r, g, b] = ctx.getImageData(1, 1, 1, 1).data;
+  const rows = [];
+  for (let y = 0; y < canvas.height; y++) if (Math.abs(data[y * 4] - r) + Math.abs(data[y * 4 + 1] - g) + Math.abs(data[y * 4 + 2] - b) > 12) rows.push(y);
+  const ratio = canvas.height / innerHeight;
+  return { top: rows[0] / ratio, bottom: rows.at(-1) / ratio };
+});
+
 test("four different shows, each really drawn", async (t) => {
   const { page, server, problems, shot } = await visit(t, { query: "?nearly-done" });
   for (const name of ["confetti", "balloons", "fireworks", "stars"]) {
     await page.goto(`${server.url}?nearly-done&show=${name}`);
     await finish(page);
+    // First the finished puzzle and the show alone, large.
+    await page.waitForTimeout(3300);
+    assert.equal(await page.locator(".finish").count(), 0);
+    await shot(`show-${name}`);
+    const alone = await area(page);
     await page.waitForSelector("#done");
-    await page.waitForTimeout(1800);
+    await page.waitForTimeout(900);
+    // Then the message, and the whole picture still visible above it.
+    const beside = await area(page), message = await page.locator(".finish").boundingBox();
+    assert.ok(alone.bottom - alone.top > 740, JSON.stringify(alone));
+    assert.ok(beside.top >= 0 && beside.bottom <= message.y && beside.bottom - beside.top > 500, JSON.stringify([beside, message]));
     const drawn = await page.evaluate(() => {
       const canvas = document.querySelector("canvas.show"), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), colours = new Set();
       for (let i = 0; i < data.length; i += 4 * 13) if (data[i + 3] > 200 || Math.max(data[i], data[i + 1], data[i + 2]) > 90) colours.add(data[i] >> 4 << 8 | data[i + 1] >> 4 << 4 | data[i + 2] >> 4);
@@ -225,7 +243,7 @@ test("four different shows, each really drawn", async (t) => {
     });
     assert.ok(drawn > 5, `${name}: ${drawn} colours`);
     assert.equal(await page.getAttribute(".finish", "data-show"), name);
-    await shot(`show-${name}`);
+    await shot(`message-${name}`);
     await page.click("#done");
   }
   assert.deepEqual(problems, []);
@@ -235,7 +253,10 @@ test("never the same show twice in a row", async (t) => {
   const { page, problems } = await visit(t, { query: "?nearly-done" }), seen = [];
   for (let i = 0; i < 4; i++) {
     await finish(page);
-    seen.push(await page.waitForSelector(".finish").then((e) => e.getAttribute("data-show")));
+    // A tap skips the wait.
+    await page.waitForTimeout(1000);
+    await page.mouse.click(500, 300);
+    seen.push(await page.waitForSelector(".finish", { timeout: 1500 }).then((e) => e.getAttribute("data-show")));
     await page.click("#done");
   }
   assert.ok(seen.every((name, i) => name !== seen[i - 1]), seen.join());

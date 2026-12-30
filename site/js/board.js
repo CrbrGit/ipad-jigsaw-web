@@ -3,6 +3,8 @@ import { rotated } from "./engine.js";
 
 export const TRAY_HEIGHT = 116;
 const TRAY_STEP = 88, TRAY_PIECE = 62, GAP = 14, SLOP = 8, HINT_TIME = 5000, REVEAL_TIME = 900;
+/** How long the finished puzzle and the show are alone on the screen, before the message. */
+const SHOW_TIME = 5000;
 /** Space for the row of buttons above the tray. */
 export const BUTTONS = 60;
 
@@ -29,6 +31,7 @@ export class Board {
     this.drag = null;
     this.dirty = { table: true, tray: true, lifted: true };
     this.done = false;
+    this.reserved = 0;
     this.abort = new AbortController();
     for (const { id } of game.groups) game.keepInReach(id);
     this.#drawLockedLayer();
@@ -61,7 +64,10 @@ export class Board {
       ctx.canvas.height = Math.round(height * this.ratio);
       ctx.canvas.style.height = `${height}px`;
     }
-    this.area = this.freeArea(w, this.trayTop - BUTTONS);
+    // At the end the picture has the whole screen, less what the message needs.
+    this.area = this.done
+      ? { left: 14, right: w - 14, top: 14 + (parseFloat(getComputedStyle(this.root.parentElement).paddingTop) || 0), bottom: h - Math.max(14, this.safeBottom) - this.reserved }
+      : this.freeArea(w, this.trayTop - BUTTONS);
     this.fitZoom = Math.min((this.area.right - this.area.left) / this.grid.width, (this.area.bottom - this.area.top) / this.grid.height);
     if (firstTime || wasFitted) this.fit();
     else { this.#zoomAround(w / 2, h / 2, 1); this.#limitCamera(); }
@@ -292,14 +298,35 @@ export class Board {
   finish() {
     if (this.done) return;
     this.done = true;
+    const shown = () => { clearTimeout(waiting); if (!this.closed && this.reserved === 0 && !this.told) { this.told = true; this.onDone(); } };
+    const waiting = setTimeout(shown, matchMedia("(prefers-reduced-motion: reduce)").matches ? REVEAL_TIME + 500 : SHOW_TIME);
+    // A tap goes on at once, but not the one that placed the last piece.
+    setTimeout(() => this.root.addEventListener("pointerdown", shown, { once: true, signal: this.abort.signal }), 800);
     this.hint = null;
     this.onComplete();
     if (this.game.locked.size < this.grid.pieceCount) this.#paintLocked(this.game.placeAtHome(0).locked);
-    this.fit();
+    this.makeRoom(0);
     this.dirty.tray = true;
     this.reveal = performance.now();
     this.#schedule();
-    setTimeout(() => { if (!this.closed) this.onDone(); }, REVEAL_TIME + 500);
+  }
+
+  /** At the end: moves the whole picture into the space above the lowest `height` pixels. */
+  makeRoom(height) {
+    this.reserved = height;
+    const from = { ...this.camera };
+    this.fitted = true;
+    this.resize();
+    const to = { ...this.camera }, start = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const step = () => {
+      const part = Math.min(1, (performance.now() - start) / 600), k = part * part * (3 - 2 * part);
+      if (this.closed || this.reserved !== height) return;
+      for (const key of ["x", "y", "zoom"]) this.camera[key] = from[key] + (to[key] - from[key]) * k;
+      this.redraw();
+      if (part < 1) requestAnimationFrame(step);
+    };
+    step();
   }
 
   // Hints

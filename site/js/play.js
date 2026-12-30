@@ -135,11 +135,15 @@ function table(game, pieces, picture, busy, resolve) {
       const isBest = await result, file = await pictureFile(game.picture);
       const name = PRAISE[Math.floor(Math.random() * PRAISE.length)];
       const done = button(t("Done"), exit, { class: "main", id: "done" });
-      root.append(el("div", { class: "finish", role: "dialog", "aria-label": t(name), "data-show": show },
-        el("div", { class: "symbol", "aria-hidden": "true" }, SHOWS[show]), el("h2", {}, t(name)), el("p", { class: "detail" }, detail(game.grid.pieceCount, game.hintsUsed)),
-        isBest ? el("p", { class: "best" }, icon("star"), t("New personal best!")) : null,
+      if (board.closed) return;
+      const message = el("div", { class: "finish", role: "dialog", "aria-label": t(name), "data-show": show },
+        el("div", { class: "symbol", "aria-hidden": "true" }, SHOWS[show]),
+        el("div", { class: "praise" }, el("h2", {}, t(name)), el("p", { class: "detail" }, detail(game.grid.pieceCount, game.hintsUsed)),
+          isBest ? el("p", { class: "best" }, icon("star"), t("New personal best!")) : null),
         el("div", { class: "figures" }, figure(clock(game.elapsedSeconds), t("Time")), figure(String(game.grid.pieceCount), t("Pieces")), figure(String(game.hintsUsed), t("Hints"))),
-        el("div", { class: "row" }, file ? button(t("Share"), () => shareFile(asFile(file, game.picture)), {}) : null, done)));
+        el("div", { class: "row" }, file ? button(t("Share"), () => shareFile(asFile(file, game.picture)), {}) : null, done));
+      root.append(message);
+      board.makeRoom(message.offsetHeight + 14);
       done.focus({ preventScroll: true });
     },
   });

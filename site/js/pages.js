@@ -2,8 +2,8 @@
 import { createBackup, photoRecord, readBackup } from "./backup.js";
 import { chooseCrop } from "./crop.js";
 import { dailyPicture } from "./daily.js";
-import { offline, runningVersion } from "./offline.js";
-import { catalog, decode, exists, forget, photoTitle, pictureFile, thumbnail, title } from "./pictures.js";
+import { KEEP_ALL, offline, runningVersion, savePictures } from "./offline.js";
+import { catalog, decode, exists, forget, photoTitle, pictureFile, storedPictures, thumbnail, title } from "./pictures.js";
 import { asFile, figure, tableChoice } from "./play.js";
 import { change, settings } from "./settings.js";
 import { store } from "./store.js";
@@ -12,35 +12,70 @@ import { button, choices, confirmed, el, icon, iconButton, inform, sheet, shareF
 
 const CATEGORIES = [["all", k("All"), "grid"], ["nature", k("Nature"), "nature"], ["animals", k("Animals"), "animals"], ["cities", k("Cities"), "cities"],
   ["art", k("Art"), "art"], ["space", k("Space"), "space"], ["food", k("Food"), "food"]];
-let category = "all";
+let category = "all", unfinishedOnly = false;
+
+/** The six categories and, after them, folders of the library with other names. */
+function categories() {
+  const names = new Set(CATEGORIES.map(([id]) => id)), used = new Set(catalog.map((p) => p.category));
+  const more = [...used].filter((name) => name && !names.has(name)).sort((a, b) => a.localeCompare(b, language)).map((name) => [name, name, "folder"]);
+  return [...CATEGORIES.map(([id, name, symbol]) => [id, t(name), symbol]), ...more, ...used.has("") ? [["", t("Other"), "folder"]] : []];
+}
+
+const STEP = 60, shown = new Map();
+/** A grid that creates its cards while the player scrolls. `name` remembers how many, so that returning to the page finds the same place. */
+function growingGrid(name, items, create) {
+  const end = el("div", { class: "end" }), grid = el("div", { class: "grid" });
+  let count = 0;
+  const grow = (to) => { grid.append(...items.slice(count, to).map(create)); count = Math.min(to, items.length); shown.set(name, count); end.hidden = count === items.length; };
+  grow(Math.max(STEP, shown.get(name) ?? 0));
+  const watch = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    grow(count + STEP);
+    // Asks again, in case the end is still in reach.
+    watch.unobserve(end);
+    if (count < items.length) watch.observe(end);
+  }, { rootMargin: "1200px" });
+  if (count < items.length) watch.observe(end);
+  return [grid, end];
+}
 
 const image = (src) => el("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: false });
 
-function card(id, name, photos, { progress, done, extra, ...properties }) {
+function card(id, name, photos, { progress, done, away, extra, ...properties }) {
   return el("button", { type: "button", class: "card", ...properties },
     el("span", { class: "frame" }, image(thumbnail(id, photos)),
       progress !== undefined ? el("progress", { max: 1, value: progress, "aria-label": t("In progress, %@", percent(progress)) }) : null,
-      done ? el("span", { class: "badge", role: "img", "aria-label": t("Finished") }, icon("check")) : null),
+      done ? el("span", { class: "badge", role: "img", "aria-label": t("Finished") }, icon("check")) : null,
+      away ? el("span", { class: "badge away", role: "img", "aria-label": t("Loads when opened") }, icon("cloud")) : null),
     el("span", { class: "name" }, name), extra);
 }
 
 export async function puzzlesPage({ choose, resume }) {
   const [games, finished, photos] = await Promise.all([store.games(), store.finished(), store.photos()]);
   const progress = new Map(games.map((g) => [g.picture, g.progress])), done = new Set(finished.map((f) => f.picture));
-  const daily = dailyPicture([...done]);
-  const grid = el("div", { class: "grid" });
-  const fill = () => grid.replaceChildren(...catalog.filter((p) => category === "all" || p.category === category)
-    .map((p) => card(p.id, title(p.id), photos, { progress: progress.get(p.id), done: done.has(p.id), onclick: () => choose(p.id), "data-picture": p.id })));
+  const stored = await storedPictures().catch(() => new Set());
+  const daily = dailyPicture([...done], navigator.onLine ? null : stored);
+  savePictures();
+  const chips = categories();
+  if (!chips.some(([id]) => id === category)) category = "all";
+  const list = el("div", { class: "page" });
+  const fill = () => {
+    const wanted = catalog.filter((p) => (category === "all" || p.category === category) && !(unfinishedOnly && done.has(p.id)));
+    list.replaceChildren(...wanted.length ? growingGrid(`${category}/${unfinishedOnly}`, wanted, (p) => card(p.id, title(p.id), photos, {
+      progress: progress.get(p.id), done: done.has(p.id), away: catalog.length > KEEP_ALL && !stored.has(p.id), onclick: () => choose(p.id), "data-picture": p.id,
+    })) : [el("p", { class: "note" }, t("You have finished all of these."))]);
+  };
   fill();
   const open = games.filter((g) => exists(g.picture, photos));
   return el("div", { class: "page" },
-    el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(`thumbs/${daily.id}.jpg`),
+    el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(thumbnail(daily.id)),
       el("span", { class: "caption" }, el("small", {}, t("Puzzle of the Day")), el("b", {}, title(daily.id)), el("small", {}, date(Date.now(), { weekday: "long", day: "numeric", month: "long" })))),
     open.length ? [el("h2", {}, t("Continue")), el("div", { class: "strip" }, ...open.map((g) => card(g.picture, title(g.picture), photos, {
       progress: g.progress, "data-continue": g.picture, onclick: () => resume(g.picture),
     })))] : null,
-    choices(t("Puzzles"), CATEGORIES.map(([id, name, symbol]) => [id, el("span", {}, icon(symbol), t(name)), {}]), category, (id) => { category = id; fill(); }, "chips"),
-    grid);
+    choices(t("Puzzles"), chips.map(([id, name, symbol]) => [id, el("span", {}, icon(symbol), name), {}]), category, (id) => { category = id; fill(); }, "chips"),
+    done.size ? toggle(t("Hide finished puzzles"), null, unfinishedOnly, (on) => { unfinishedOnly = on; fill(); }, { id: "unfinished" }) : null,
+    list);
 }
 
 export async function photosPage({ choose, show }) {
@@ -102,7 +137,8 @@ export async function finishedPage({ choose, show }) {
   if (!finished.length) return el("div", { class: "empty" }, icon("trophy"), el("h2", {}, t("No finished puzzles yet")), el("p", {}, t("Every puzzle you complete is kept here.")));
   const minutes = Math.floor(finished.reduce((sum, f) => sum + f.seconds, 0) / 60);
   const details = async (item) => {
-    const file = await pictureFile(item.picture), picture = file && await decode(file);
+    const file = await pictureFile(item.picture), small = thumbnail(item.picture, photos);
+    const picture = file ? await decode(file) : small && image(small);
     if (picture) picture.alt = title(item.picture);
     const row = (label, value) => el("div", { class: "line" }, el("span", {}, label), el("b", {}, value));
     const answer = await sheet(title(item.picture), (close) => [
@@ -120,17 +156,11 @@ export async function finishedPage({ choose, show }) {
         figure(minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`, t("Time played"))),
       el("h3", {}, t("Milestones")),
       el("ul", { class: "milestones" }, ...milestones(finished).map(([name, reached]) => el("li", { class: reached ? "reached" : "", "aria-label": `${t(name)}: ${reached ? t("Reached") : t("Not reached yet")}` }, icon("star"), t(name))))),
-    el("div", { class: "grid" }, ...finished.map((item) => card(item.picture, title(item.picture), photos, {
+    ...growingGrid("finished", finished, (item) => card(item.picture, title(item.picture), photos, {
       "data-finished": item.picture, onclick: () => details(item),
       extra: el("small", {}, `${t("%lld pieces", item.pieces)} · ${clock(item.seconds)} · ${date(item.finishedAt, { day: "numeric", month: "short" })}`),
-    }))));
+    })));
 }
-
-const credits = () => sheet(t("Picture Credits"), () => [
-  el("div", { class: "list credits" }, ...catalog.map((p) => el("div", { class: "line" }, el("img", { src: `thumbs/${p.id}.jpg`, alt: "", loading: "lazy" }),
-    el("span", {}, el("b", {}, title(p.id)), el("small", {}, `${p.author} · ${p.license}`), el("small", { class: "source" }, p.source))))),
-  el("p", { class: "note" }, t("NASA pictures are used under NASA's media guidelines. NASA does not endorse this app.")),
-]);
 
 export async function settingsPage({ show }) {
   const saveBackup = async (e) => {
@@ -172,7 +202,9 @@ export async function settingsPage({ show }) {
     el("h3", {}, t("Backup")),
     el("div", { class: "list" }, el("p", {}, t("A backup holds your puzzles in progress, results and photos.")),
       el("div", { class: "row" }, button(t("Create Backup"), saveBackup, { id: "create-backup" }), button(t("Restore Backup"), () => input.click(), { id: "restore-backup" })), input),
-    el("div", { class: "list" }, button(t("Picture Credits"), credits, { class: "link", id: "credits" })),
+    el("h3", {}, t("Picture Credits")),
+    el("div", { class: "list", id: "credits" }, el("p", {}, t("Author, source and licence of a picture are shown before its puzzle starts, under “About this picture”.")),
+      el("p", {}, t("NASA pictures are used under NASA's media guidelines. NASA does not endorse this app."))),
     el("p", { class: "note" }, t("No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself; your pictures and results stay on this device.")),
     version ? el("p", { class: "note" }, t("Version %@", version)) : null);
 }

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cutOutlines, Daily, nextDaily, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
+import { cutOutlines, Daily, dailyQueue, nextDaily, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
 import { language, webTexts } from "../site/js/texts.js";
 import appTexts from "../site/js/app-texts.js";
 
@@ -115,6 +115,29 @@ test("day numbers and the picture of the day", () => {
   assert.deepEqual(new Set(picks.slice(4, 6)), new Set(["p8", "p9"]), "new ones first");
   assert.deepEqual(new Set(picks.slice(8, 10)), new Set(["p1", "p6"]), "finished ones last");
   assert.deepEqual(picks.slice(10), picks.slice(0, 6), "then the ones shown longest ago");
+});
+test("the pictures of the coming days stay planned", () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `p${i}`), day = (last) => ({ ...last, picture: last.queue[0], shown: { ...last.shown, [last.queue[0]]: last.day + 1 }, day: last.day + 1 });
+  let seed = 1, last = { day: 1, picture: "p0", shown: { p0: 1 }, known: ids };
+  const fill = (pictures, finished = []) => { last = { ...last, queue: dailyQueue(last, { pictures, finished, seed: seed++, length: 20 }) }; return last.queue; };
+  const first = fill(ids);
+  assert.equal(new Set(first).size, 20);
+  assert.ok(!first.includes("p0"));
+  assert.deepEqual(fill(ids), first, "nothing changes by looking again");
+  // A finished one gives way, the others stay in place.
+  assert.deepEqual(fill(ids, [first[3]]).slice(0, 19), first.filter((id) => id !== first[3]));
+  // New ones go first and then stay planned too.
+  const more = [...ids, "new1", "new2"], second = [...last.queue], third = fill(more);
+  assert.deepEqual(new Set(third.slice(0, 2)), new Set(["new1", "new2"]));
+  assert.deepEqual(third.slice(2), second.slice(0, 18));
+  assert.deepEqual(fill(more), third);
+  // Everything comes once before anything repeats, removed pictures never.
+  const seen = [];
+  for (let i = 0; i < 101; i++) { last = day(last); seen.push(last.picture); fill(more.filter((id) => id !== "p50")); }
+  assert.equal(new Set(seen).size, 100);
+  assert.equal(seen[100], "p0", "then the one shown longest ago");
+  assert.ok(!seen.includes("p50"));
+  assert.ok(last.queue.length === 20);
 });
 test("texts are complete in both languages", () => {
   assert.ok(["en", "fr"].includes(language));

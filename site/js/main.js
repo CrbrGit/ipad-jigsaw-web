@@ -57,6 +57,8 @@ addEventListener("offline-changed", () => {
   if (status) { status.textContent = offline.text; status.dataset.ready = String(offline.ready); }
   if (offline.update && !document.querySelector(".banner")) show();
 });
+// New pictures from the server. During a game the page is drawn again at its end anyway.
+addEventListener("library-changed", () => { if (!opening && !document.querySelector("dialog[open]")) show(); });
 addEventListener("unhandledrejection", (event) => { console.error(event.reason); });
 // Safari's own page zoom would fight with the board's.
 document.addEventListener("gesturestart", (e) => e.preventDefault(), { passive: false });

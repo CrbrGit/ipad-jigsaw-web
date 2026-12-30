@@ -13,6 +13,7 @@ const ICONS = {
   one: "M10 8l2-1.500V17M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   nature: "M5 19C5 9 11 5 20 4c0 9-4 15-13 14M5 21c1-5 4-8 8-10", animals: "M12 12c-3 0-5 3-5 5s2 3 5 2c3 1 5 0 5-2s-2-5-5-5zM6 9v2M10 5v3M14 5v3M18 9v2",
   cities: "M4 20V9h7v11M11 20V4h9v16M3 20h18M14 8h3M14 12h3M14 16h3M7 13h1M7 16h1", art: "M12 3a9 9 0 0 0 0 18c2 0 2-1.500 1.500-2.500-.700-1.500.200-2.500 2-2.500H18c2 0 3-2 3-4 0-5-4-9-9-9zM8 11h.01M11 7h.01M16 8h.01",
+  cloud: "M7 18a4 4 0 0 1-.500-8A6 6 0 0 1 18 9.500a4.200 4.200 0 0 1-.500 8.500zM12 11v5M10 14l2 2 2-2", folder: "M3 6h6l2 2h10v11H3z",
   space: "M19 14a8 8 0 1 1-8-10 6 6 0 0 0 8 10zM18 3v4M16 5h4", food: "M7 3v7a2 2 0 0 0 2 2v9M5 3v5M9 3v5M17 3c-3 2-3 7-1 9v9M17 3v18",
 };
 
@@ -73,7 +74,7 @@ export function sheet(title, fill, { className = "", closable = true, actions = 
     else dialog.addEventListener("cancel", (e) => e.preventDefault());
     dialog.append(el("header", {},
       closable ? iconButton("close", t("Close"), () => close(), { class: "plain" }) : null, el("h2", {}, title), ...actions(close)),
-      ...[fill(close)].flat());
+      ...[fill(close)].flat().filter((part) => part !== null));
     document.body.append(dialog);
     dialog.showModal();
   });

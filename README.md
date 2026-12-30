@@ -17,9 +17,22 @@ If the server asks for a password, expect to type it again in the Home Screen ap
 
 Everything the player creates stays on the iPad. Deleting the icon deletes it too, so make a backup in Settings now and then. The address must stay the same: data belongs to the address.
 
+## More pictures
+
+The app also offers the pictures in a folder `library/` next to its `index.html`, if there is one. The program in this repository's `library/` makes that folder, as a small container (AMD or ARM) without network access:
+
+1. In `library/compose.yaml`, set the folder you put pictures into and the web server's folder for the result, for example `/var/www/html/puzzle/library`. Create both; user 1000 (or the one you set) must be able to write the second.
+2. `docker compose up -d --build` watches the folder all the time. To run it only after adding pictures: `docker compose run --rm --build jigsaw-library /input /output --once`.
+
+`Animals/Red fox.jpg` becomes "Red fox" in the category Animals. The folders Nature, Animals, Cities, Art, Space and Food (or their French names) are the app's own categories, any other name becomes a new one. JPEG, PNG, WebP, TIFF and HEIC work. Pictures are made smaller and lose all hidden information. A `Red fox.json` next to the picture can add `{"title": {"en": "", "fr": ""}, "author": "", "source": "", "license": ""}`. `docker compose logs` tells what was left out and why.
+
+The app looks for new pictures when it is opened, without a new version. All small pictures are stored on the iPad. With more than 150 pictures, the large ones are stored for puzzles in progress, the 30 opened last and the next 50 puzzles of the day; the others load when opened. Removing a picture does not disturb a puzzle in progress. An empty input folder removes nothing, in case it is just not mounted.
+
+Whoever can open the app's address can see these pictures.
+
 ## Change
 
-After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new version; devices fetch it in the background and use it at the next launch. Pictures already stored are not fetched again. Each file is requested under an address that changes with its content, and code is checked before it is stored, so a cache in front of the server (Cloudflare, for example) cannot mix old and new files.
+After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new version; devices fetch it in the background and use it at the next launch. Files that did not change, and pictures already stored, are not fetched again. Each file is requested under an address that changes with its content, and code is checked before it is stored, so a cache in front of the server (Cloudflare, for example) cannot mix old and new files.
 
 | Part | Where |
 |---|---|
@@ -32,6 +45,6 @@ After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new
 
 Pictures, their credits and all other texts come from the iPad app's repository: `scripts/import_shared.py ../jigsaw`. `tests/vectors.json` is its `shared/vectors.json`.
 
-`scripts/test.sh` runs the tests, `scripts/test.sh engine` only those that need no browser.
+`tests/library_test.py` tests the picture library's program. `scripts/test.sh` runs all other tests, `scripts/test.sh engine` only those that need no browser.
 
-Author, source and licence of every picture are in `site/data/catalog.json` and in the app under Settings, Picture Credits.
+Author, source and licence of every picture are in `site/data/catalog.json` and in the app before its puzzle starts, under "About this picture".

@@ -1,0 +1,22 @@
+# Prepares pictures for the jigsaw. Change the two paths on the left and create both folders, then either
+#   docker compose up -d --build                         watch the folder all the time, or
+#   docker compose run --rm --build jigsaw-library /input /output --once      prepare what is there and stop
+services:
+  jigsaw-library:
+    build: .
+    restart: unless-stopped
+    # Must be able to read the first folder and write the second one.
+    user: "1000:1000"
+    volumes:
+      - /srv/jigsaw-pictures:/input:ro
+      - /var/www/html/puzzle/library:/output
+    environment:
+      WATCH_SECONDS: "60"
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 64

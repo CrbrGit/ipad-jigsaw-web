@@ -28,6 +28,7 @@ test("everything works with the server switched off, in French and upright", asy
   await shot("board-fr");
   await page.click("#back");
   // A picture that was never opened while online.
+  await page.click('.chips [data-value="food"]');
   await page.click(`.grid [data-picture="${OTHER}"]`);
   await page.waitForSelector("#start");
   await shot("setup-fr");
@@ -54,7 +55,7 @@ test("a new version waits, then replaces the old one and keeps the pictures", as
   await ready(page);
   assert.ok((await page.textContent("main")).includes(next));
   const names = await caches();
-  assert.equal(names.length, 2, names.join());
+  assert.equal(names.length, 3, names.join());
   const count = await page.evaluate(async () => { const n = (await window.caches.keys()).find((k) => k.startsWith("jigsaw-pictures")); return (await (await window.caches.open(n)).keys()).length; });
   assert.equal(count, 67);
   assert.deepEqual(problems, []);
@@ -75,15 +76,17 @@ async function publish(page, server, answer) {
     const next = await found;
     while (next.state === "installing") await new Promise((resolve) => setTimeout(resolve, 50));
     const names = (await caches.keys()).filter((name) => name.startsWith("jigsaw-web "));
-    const styles = await Promise.all(names.map(async (name) => (await (await (await caches.open(name)).match("style.css")).text()).includes("/* next */")));
+    const styles = await Promise.all(names.map(async (name) => (await (await (await caches.open(name)).match("style.css", { ignoreSearch: true })).text()).includes("/* next */")));
     return { state: next.state, styles };
   });
 }
 test("an update is complete although a cache still has old copies", async (t) => {
   const { page, server, problems } = await visit(t);
   await ready(page);
+  server.asked.length = 0;
   const { state, styles } = await publish(page, server, ({ old, css, isNew }) => (isNew ? css : old));
   assert.equal(state, "installed");
+  assert.deepEqual(server.asked, ["sw.js", "style.css"], "only what changed is fetched");
   assert.deepEqual(styles.sort(), [false, true]);
   await Promise.all([page.waitForEvent("load"), page.click(".banner button")]);
   await page.waitForSelector("main");

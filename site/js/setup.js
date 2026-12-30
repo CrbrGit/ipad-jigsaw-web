@@ -1,6 +1,6 @@
 import { cutOutlines, Daily, Game, PuzzleGrid } from "./engine.js";
 import { today } from "./daily.js";
-import { decode, pictureFile, title } from "./pictures.js";
+import { decode, known, pictureFile, remember, title } from "./pictures.js";
 import { change, settings, SIZES } from "./settings.js";
 import { store } from "./store.js";
 import { clock, percent, t } from "./texts.js";
@@ -9,9 +9,20 @@ import { button, choices, confirmed, el, icon, inform, sheet, toggle } from "./u
 // For the automated tests: starts with all but three pieces placed.
 const nearlyDone = new URLSearchParams(location.search).has("nearly-done");
 
+/** Who made the picture and where it comes from. */
+function about(picture) {
+  const { author, license, source } = picture ?? {};
+  if (!author && !license && !source) return null;
+  return el("details", { class: "about", id: "about" }, el("summary", {}, t("About this picture")),
+    author || license ? el("p", {}, [author, license].filter(Boolean).join(" · ")) : null, source ? el("p", { class: "source" }, source) : null);
+}
+
 /** Lets the player choose the difficulty, with the cut drawn over the picture. Gives a game to play, or undefined. */
 export async function setup(id, daily) {
-  const file = await pictureFile(id), image = file && await decode(file);
+  // Shows a sign, by the style sheet and after a moment, while a picture is fetched.
+  document.body.classList.add("waiting");
+  let image;
+  try { const file = await pictureFile(id); image = file && await decode(file); } finally { document.body.classList.remove("waiting"); }
   if (!image) { await inform(t("This picture is not saved on this device yet. Connect to the internet and try again.")); return undefined; }
   const saved = await store.game(id), results = (await store.finished()).filter((f) => f.picture === id);
   const seed = daily ? Daily.seed(today()) : crypto.getRandomValues(new Uint32Array(1))[0];
@@ -47,6 +58,7 @@ export async function setup(id, daily) {
     return game;
   };
   draw();
+  remember(id);
   return sheet(title(id), (close) => [
     canvas,
     el("div", { class: "line" }, el("h3", {}, t("Number of pieces")), best),
@@ -60,5 +72,6 @@ export async function setup(id, daily) {
           if (await confirmed(t("Start over?"), t("Your puzzle in progress with this picture will be replaced."), t("Start New Puzzle"))) close(create());
         }, { id: "new" })]
       : button(t("Start"), () => close(create()), { class: "main", id: "start" })),
+    about(known.get(id)),
   ]);
 }

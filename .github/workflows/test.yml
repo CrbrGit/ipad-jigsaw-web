@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [engine play, library, offline]
+        suite: [engine play, library, offline, server]
     timeout-minutes: 10
     env:
       PLAYWRIGHT_DIR: /tmp/pw
@@ -32,6 +32,9 @@ jobs:
           npm i --no-fund --no-audit playwright@1.66.1
           npx playwright install --with-deps webkit
       - run: scripts/test.sh ${{ matrix.suite }}
+      - name: Picture library
+        if: ${{ matrix.suite == 'library' }}
+        run: sudo apt-get install -qy python3-pil && /usr/bin/python3 tests/library_test.py
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

@@ -17,7 +17,7 @@ const addPhoto = async (page) => {
 
 test("all pictures, categories and setup", async (t) => {
   const { page, problems, elsewhere, shot } = await visit(t);
-  assert.equal(await page.locator(".grid .card").count(), 67);
+  assert.equal(await page.locator(".grid .card").count(), 60);
   await picturesShown(page);
   await shot("library");
   await page.click('.chips [data-value="space"]');
@@ -28,7 +28,13 @@ test("all pictures, categories and setup", async (t) => {
   await page.click("#size-200");
   await page.click('[data-value="irregular"]');
   await shot("setup");
+  await page.click("#about summary");
+  assert.match(await page.textContent("#about"), / · (CC0|NASA).*https:/);
   await page.click(".sheet [aria-label=Close]");
+  // The rest of the cards comes with scrolling.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => document.querySelectorAll(".grid .card").length === 67);
+  await page.evaluate(() => scrollTo(0, 0));
   // Choices are remembered, and tapping twice opens only one window.
   await page.reload();
   await page.locator(`[data-picture="${PICTURE}"]`).dblclick();
@@ -117,9 +123,6 @@ test("finished puzzles, statistics, and a backup moved to another device", async
   await page.click("#tab-settings");
   await page.waitForSelector("#credits");
   await shot("settings-dark");
-  await page.click("#credits");
-  assert.equal(await page.locator(".credits .line").count(), 67);
-  await page.click(".sheet [aria-label=Close]");
   await page.click("#create-backup");
   const [download] = await Promise.all([page.waitForEvent("download"), page.click("#save-backup")]);
   const file = await download.path();

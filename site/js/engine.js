@@ -362,3 +362,20 @@ export function nextDaily(last, { day, pictures, finished, seed }) {
   const picture = group ? group[new SeededRandom(seed).below(group.length)] : pictures.reduce((a, b) => (shown[b] < shown[a] ? b : a));
   return { day, picture, shown: { ...shown, [picture]: day }, known };
 }
+
+/**
+ * The pictures of the coming days, so that they can be on the device before they are needed. Same order of preference as
+ * `nextDaily`. What is already in `last.queue` stays there, except that new pictures go first and finished ones give way.
+ */
+export function dailyQueue(last, { pictures, finished, seed, length }) {
+  const random = new SeededRandom(seed), all = new Set(pictures), known = new Set(last.known), done = new Set(finished);
+  const isNew = (id) => !known.has(id) && !(id in last.shown);
+  const queue = (last.queue ?? []).filter((id) => all.has(id) && id !== last.picture), queued = new Set(queue);
+  const others = pictures.filter((id) => !queued.has(id) && id !== last.picture), waiting = others.filter((id) => !(id in last.shown));
+  const unplayed = waiting.filter((id) => !done.has(id) && !isNew(id));
+  let spare = unplayed.length;
+  const kept = queue.filter((id) => !done.has(id) || spare-- <= 0);
+  const oldest = others.filter((id) => id in last.shown).sort((a, b) => last.shown[a] - last.shown[b]);
+  return [...kept.filter(isNew), ...random.shuffled(waiting.filter(isNew)), ...kept.filter((id) => !isNew(id)),
+    ...random.shuffled(unplayed), ...random.shuffled(waiting.filter((id) => done.has(id) && !isNew(id))), ...oldest].slice(0, length);
+}

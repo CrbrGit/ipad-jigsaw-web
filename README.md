@@ -19,16 +19,11 @@ Everything the player creates stays on the iPad. Deleting the icon deletes it to
 
 ## More pictures
 
-The app also offers the pictures in a folder `library/` next to its `index.html`, if there is one. The program in this repository's `library/` makes that folder, as a small container (AMD or ARM) without network access:
+The app also offers the pictures in a folder `library/` next to its `index.html`, if there is one. The program in this repository's `library/` makes that folder, as a small container (AMD or ARM) without network access. **[library/README.md](library/README.md) explains how to set it up, add pictures, update, and what to do when something is wrong.**
 
-1. In `library/compose.yaml`, set the folder you put pictures into and the web server's folder for the result, for example `/var/www/html/puzzle/library`. Create both; user 1000 (or the one you set) must be able to write the second.
-2. `docker compose up -d --build` watches the folder all the time. To run it only after adding pictures: `docker compose run --rm --build jigsaw-library /input /output --once`.
+With up to 150 pictures, all are stored on the iPad. With more, all thumbnails are, and the large pictures of puzzles in progress, the 30 opened last and the next 50 puzzles of the day; the others load when opened. When the server is down, the app goes on with what it has.
 
-`Animals/Red fox.jpg` becomes "Red fox" in the category Animals. The folders Nature, Animals, Cities, Art, Space and Food (or their French names) are the app's own categories, any other name becomes a new one. JPEG, PNG, WebP, TIFF and HEIC work. Pictures are made smaller and lose all hidden information. A `Red fox.json` next to the picture can add `{"title": {"en": "", "fr": ""}, "author": "", "source": "", "license": ""}`. `docker compose logs` tells what was left out and why.
-
-The app looks for new pictures when it is opened, without a new version. All small pictures are stored on the iPad. With more than 150 pictures, the large ones are stored for puzzles in progress, the 30 opened last and the next 50 puzzles of the day; the others load when opened. Removing a picture does not disturb a puzzle in progress. An empty input folder removes nothing, in case it is just not mounted.
-
-Whoever can open the app's address can see these pictures.
+To publish a new version of the app, copy it over the old one and leave `library/` alone.
 
 ## Change
 

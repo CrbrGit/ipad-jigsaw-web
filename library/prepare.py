@@ -20,7 +20,8 @@ import tempfile
 import time
 import unicodedata
 
-LARGEST, THUMB = 2560, 640
+# About what a picture covers on an 11 inch iPad, in real pixels.
+LARGEST, THUMB = 2048, 640
 SMALLEST = 800
 MOST_PIXELS = 150_000_000
 MOST_BYTES = 200_000_000
@@ -110,7 +111,7 @@ def convert(source, folder):
     if ready:
         (folder / "picture.jpg").write_bytes(source_bytes)
     else:
-        image.save(folder / "picture.jpg", "JPEG", quality=84, optimize=True, progressive=True)
+        image.save(folder / "picture.jpg", "JPEG", quality=80, optimize=True, progressive=True)
     small = image.copy()
     small.thumbnail((THUMB, THUMB), Image.Resampling.LANCZOS)
     small.save(folder / "thumb.jpg", "JPEG", quality=78, optimize=True, progressive=True)

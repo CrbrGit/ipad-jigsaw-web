@@ -21,7 +21,9 @@ async function start(prepare) {
   opening = true;
   try {
     const game = await prepare();
-    if (game) { await openGame(game); await show(); }
+    // The page is hidden during the game and would forget its place.
+    const place = scrollY;
+    if (game) { await openGame(game); await show(tab, place); }
   } finally { opening = false; }
 }
 const actions = {
@@ -31,7 +33,7 @@ const actions = {
   resume: (picture) => start(() => store.game(picture)),
 };
 
-async function show(next = tab) {
+async function show(next = tab, place = scrollY) {
   const changed = next !== tab, turn = ++drawing;
   tab = next;
   const [, name, , page] = TABS.find(([id]) => id === tab);
@@ -42,7 +44,7 @@ async function show(next = tab) {
   }
   // A slower, earlier request must not replace a newer page.
   if (turn !== drawing) return;
-  const scroll = changed ? 0 : scrollY;
+  const scroll = changed ? 0 : place;
   app.replaceChildren(
     el("nav", { class: "tabs" }, ...TABS.map(([id, label, symbol]) => el("button", {
       type: "button", id: `tab-${id}`, "aria-current": id === tab ? "page" : undefined, onclick: () => show(id),

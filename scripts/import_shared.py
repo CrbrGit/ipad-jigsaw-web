@@ -8,7 +8,8 @@ Pictures are made smaller for the web and lose all metadata. Unchanged ones are 
 import hashlib, io, json, pathlib, sys
 from PIL import Image
 
-LARGEST, THUMB = 2560, 640
+# LARGEST as in library/prepare.py.
+LARGEST, QUALITY, THUMB = 2048, 80, 640
 root = pathlib.Path(__file__).resolve().parent.parent
 site = root / "site"
 shared = pathlib.Path(sys.argv[1]).resolve() / "shared"
@@ -30,12 +31,12 @@ for entry in json.loads((shared / "catalog.json").read_text())["pictures"]:
     source = (shared / "pictures" / entry["file"]).read_bytes()
     digest = hashlib.sha256(source).hexdigest()
     picture, thumb = site / "pictures" / f"{entry['id']}.jpg", site / "thumbs" / f"{entry['id']}.jpg"
-    if index.get(entry["id"], {}).get("source") != digest or not picture.exists() or not thumb.exists():
+    if index.get(entry["id"], {}).get("source") != digest or index[entry["id"]].get("made") != [LARGEST, QUALITY] or not picture.exists() or not thumb.exists():
         image = Image.open(io.BytesIO(source)).convert("RGB")
-        data, size = jpeg(image, LARGEST, 84)
+        data, size = jpeg(image, LARGEST, QUALITY)
         picture.write_bytes(data)
         thumb.write_bytes(jpeg(image, THUMB, 78)[0])
-        index[entry["id"]] = {"source": digest, "size": size, "version": hashlib.sha256(data).hexdigest()[:10]}
+        index[entry["id"]] = {"source": digest, "made": [LARGEST, QUALITY], "size": size, "version": hashlib.sha256(data).hexdigest()[:10]}
     known = index[entry["id"]]
     catalog.append({key: entry[key] for key in ("id", "category", "title", "author", "source", "license")}
                    | {"width": known["size"][0], "height": known["size"][1], "version": known["version"]})

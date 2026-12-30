@@ -44,7 +44,8 @@ export async function visit(t, { language = "en-GB", query = "", size = { width:
   const page = await context.newPage(), problems = [], elsewhere = [];
   page.setDefaultTimeout(20_000);
   page.on("pageerror", (e) => problems.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
+  // WebKit reports saving that was cut off by leaving the page. It continues at the next visit.
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("Context is stopped")) problems.push(m.text()); });
   page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
   t.after(async () => { if (problems.length) t.diagnostic(`Error on the page: ${problems.join(" | ")}`); await context.close(); await server.stop(); });
   await page.goto(server.url + query);

@@ -61,7 +61,7 @@ class LibraryTest(unittest.TestCase):
         exif[0x010E] = "SECRET-PLACE"
         self.picture("Nature/Big.jpg", size=(4000, 3000), exif=exif, comment=b"SECRET-PLACE")
         _, [entry] = self.run_once()
-        self.assertEqual((entry["width"], entry["height"]), (1920, 2560))
+        self.assertEqual((entry["width"], entry["height"]), (1536, 2048))
         for folder in ("pictures", "thumbs"):
             path = self.output / folder / f"{entry['id']}.jpg"
             self.assertNotIn(b"SECRET", path.read_bytes())

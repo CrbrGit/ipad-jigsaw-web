@@ -42,11 +42,13 @@ test("3,000 pictures: small ones and the next puzzles on the device, the rest on
   await shot("library-family");
   for (let i = 0; i < 4; i++) { const before = await cards(); await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForFunction((n) => document.querySelectorAll(".grid .card").length > n, before); }
   // One that is not on the device: fetched, then kept.
-  const away = await page.locator(".grid .card:has(.away)").last().getAttribute("data-picture"), place = await page.evaluate(() => scrollY);
+  const away = await page.locator(".grid .card:has(.away)").last().getAttribute("data-picture");
   assert.ok(!kept.pictures.includes(`${away}.jpg`));
   await page.click(`[data-picture="${away}"]`);
   await page.waitForSelector("#start");
   await shot("setup-library");
+  const place = await page.evaluate(() => scrollY);
+  assert.ok(place > 2000);
   assert.ok((await onDevice(page)).pictures.includes(`${away}.jpg`));
   await page.click("#size-24");
   await page.click("#start");

@@ -6,7 +6,7 @@ No server code, no build step, no libraries, no connection to any other server.
 
 ## Publish
 
-Copy the contents of `site/` (about 65 MB) to any folder of a web server. Only two requirements:
+Copy the contents of `site/` (about 40 MB) to any folder of a web server. Only two requirements:
 
 - **HTTPS with a certificate the iPad trusts.** Without it Safari refuses the offline part.
 - Correct types for `.js` and `.webmanifest` files. In nginx, if the manifest is served as plain data: `types { application/manifest+json webmanifest; }` next to the usual `mime.types`.

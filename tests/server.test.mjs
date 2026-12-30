@@ -126,3 +126,22 @@ test("finished puzzles can be hidden", async (t) => {
   assert.ok(await page.locator(".grid .card").count() > 3);
   assert.deepEqual(problems, []);
 });
+
+test("a server that never answers is given up soon", async (t) => {
+  const { page, server, problems } = await visit(t, { library: library(many(200)) });
+  await settled(page);
+  server.state.silent = true;
+  await page.reload();
+  // Everything known is there at once.
+  await page.click("#daily", { timeout: 5000 });
+  await page.waitForSelector("#start", { timeout: 5000 });
+  await page.click(".sheet [aria-label=Close]");
+  const begin = Date.now();
+  await page.click(".grid .card:has(.away) >> nth=0");
+  await page.waitForSelector(".box[open]", { timeout: 19_000 });
+  t.diagnostic(`Explained after ${((Date.now() - begin) / 1000).toFixed(0)} s`);
+  await page.click('.box [data-answer="true"]');
+  await page.click("#daily");
+  await page.waitForSelector("#start", { timeout: 5000 });
+  assert.deepEqual(problems.filter((p) => !/load|connect|network|cancelled|abort|timed/i.test(p)), []);
+});

@@ -24,6 +24,7 @@ async function serve(library = () => undefined) {
   const server = createServer((request, response) => {
     const { pathname, searchParams } = new URL(request.url, "http://x"), path = normalize(pathname), name = path.replace(/^\/puzzle\//, "") || "index.html", file = join(site, name);
     asked.push(name);
+    if (state.silent) return;
     if (name.startsWith("library/")) {
       const content = state.library(name.slice(8)) ?? (name === "library/catalog.json" ? NO_LIBRARY : undefined);
       response.writeHead(content ? 200 : 404, { "content-type": types[extname(name)] }).end(content);

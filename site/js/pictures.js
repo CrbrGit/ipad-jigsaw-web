@@ -34,7 +34,7 @@ function checked(content) {
 export async function refreshLibrary() {
   let fresh;
   try {
-    const response = await fetch(`${LIST}?now=${Date.now()}`, { cache: "no-store" });
+    const response = await fetch(`${LIST}?now=${Date.now()}`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return false;
     fresh = checked(await response.json());
   } catch { return false; }
@@ -71,7 +71,7 @@ export async function pictureFile(id) {
   try {
     if (isOwn(id)) return (await store.photo(id))?.image ?? null;
     const url = pictureUrl(known.get(id)), kept = await pictureStore();
-    const response = await kept?.match(url) ?? await fetch(url);
+    const response = await kept?.match(url) ?? await fetch(url, { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) return null;
     if (kept && !await kept.match(url)) await kept.put(url, response.clone()).catch(() => {});
     return await response.blob();

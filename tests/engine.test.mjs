@@ -116,6 +116,15 @@ test("day numbers and the picture of the day", () => {
   assert.deepEqual(new Set(picks.slice(8, 10)), new Set(["p1", "p6"]), "finished ones last");
   assert.deepEqual(picks.slice(10), picks.slice(0, 6), "then the ones shown longest ago");
 });
+test("coming days are planned as in the iPad app", () => {
+  let last = null;
+  for (const v of vectors.dailyQueues) {
+    const queue = last && dailyQueue(last, { ...v, length: 5 });
+    last = queue?.length ? { day: v.day, picture: queue[0], shown: { ...last.shown, [queue[0]]: v.day }, known: last.known, queue } : nextDaily(last, v);
+    last = { ...last, queue: dailyQueue(last, { ...v, length: 5 }) };
+    assert.deepEqual([last.picture, last.queue], [v.picture, v.queue], `day ${v.day}`);
+  }
+});
 test("the pictures of the coming days stay planned", () => {
   const ids = Array.from({ length: 100 }, (_, i) => `p${i}`), day = (last) => ({ ...last, picture: last.queue[0], shown: { ...last.shown, [last.queue[0]]: last.day + 1 }, day: last.day + 1 });
   let seed = 1, last = { day: 1, picture: "p0", shown: { p0: 1 }, known: ids };

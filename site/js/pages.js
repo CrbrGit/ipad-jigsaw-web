@@ -54,7 +54,7 @@ export async function puzzlesPage({ choose, resume }) {
   const [games, finished, photos] = await Promise.all([store.games(), store.finished(), store.photos()]);
   const progress = new Map(games.map((g) => [g.picture, g.progress])), done = new Set(finished.map((f) => f.picture));
   const stored = await storedPictures().catch(() => new Set());
-  const daily = dailyPicture([...done], navigator.onLine ? null : stored);
+  const daily = dailyPicture([...done], navigator.onLine && catalog.length <= KEEP_ALL ? null : stored);
   savePictures();
   const chips = categories();
   if (!chips.some(([id]) => id === category)) category = "all";

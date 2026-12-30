@@ -21,7 +21,7 @@ function read() {
 
 /**
  * The catalog entry of today's picture. The first call of a day chooses it, and `upcoming` then names those after it.
- * Without a connection, `stored` (ids of the pictures on this device) limits the choice if possible.
+ * Pictures in `stored`, those on this device, are preferred, so that a missing connection does not matter.
  */
 export function dailyPicture(finished, stored = null) {
   const last = current ?? read(), day = today(), pictures = catalog.map((p) => p.id);

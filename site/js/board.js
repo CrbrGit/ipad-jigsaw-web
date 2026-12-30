@@ -51,10 +51,10 @@ export class Board {
 
   // Layout
 
+  /** Also fits the picture again, for example after the iPad was turned. */
   resize() {
     const { clientWidth: w, clientHeight: h } = this.root;
     if (!w || !h) return;
-    const firstTime = !this.width, wasFitted = this.fitted;
     this.width = w; this.height = h;
     this.safeBottom = parseFloat(getComputedStyle(this.root).paddingBottom) || 0;
     this.trayTop = h - TRAY_HEIGHT - this.safeBottom;
@@ -69,8 +69,7 @@ export class Board {
       ? { left: 14, right: w - 14, top: 14 + (parseFloat(getComputedStyle(this.root.parentElement).paddingTop) || 0), bottom: h - Math.max(14, this.safeBottom) - this.reserved }
       : this.freeArea(w, this.trayTop - BUTTONS);
     this.fitZoom = Math.min((this.area.right - this.area.left) / this.grid.width, (this.area.bottom - this.area.top) / this.grid.height);
-    if (firstTime || wasFitted) this.fit();
-    else { this.#zoomAround(w / 2, h / 2, 1); this.#limitCamera(); }
+    this.fit();
     this.#limitScroll();
     this.#arrange();
     this.redraw();
@@ -88,7 +87,6 @@ export class Board {
   fit() {
     const { left, right, top, bottom } = this.area, zoom = this.fitZoom;
     this.camera = { zoom, x: (left + right - this.grid.width * zoom) / 2, y: (top + bottom - this.grid.height * zoom) / 2 };
-    this.fitted = true;
     this.redraw();
   }
 
@@ -107,14 +105,14 @@ export class Board {
 
   toBoard(x, y) { return { x: (x - this.camera.x) / this.camera.zoom, y: (y - this.camera.y) / this.camera.zoom }; }
 
+  /** Never smaller than fitted: then the whole picture is in view already. */
   #zoomAround(x, y, factor) {
-    const c = this.camera, zoom = Math.min(Math.max(c.zoom * factor, this.fitZoom * 0.5), this.fitZoom * 6), k = zoom / c.zoom;
+    const c = this.camera, zoom = Math.min(Math.max(c.zoom * factor, this.fitZoom), this.fitZoom * 6), k = zoom / c.zoom;
     this.camera = { zoom, x: x - (x - c.x) * k, y: y - (y - c.y) * k };
   }
 
   #panned() {
     this.#limitCamera();
-    this.fitted = false;
     this.dirty.table = this.dirty.lifted = true;
     this.#schedule();
   }
@@ -161,14 +159,20 @@ export class Board {
     }, { passive: false });
     // Safari's own page zoom would fight with ours.
     on(document, "gesturestart", (e) => e.preventDefault(), { passive: false });
-    on(document, "visibilitychange", () => { if (!document.hidden) { this.#check(); this.#repaintLocked(); this.redraw(); } });
+    on(document, "visibilitychange", () => { if (!document.hidden) { this.#sizeChanged(); this.#check(); this.#repaintLocked(); this.redraw(); } });
     // iPadOS may drop canvas contents under memory pressure.
     for (const sheets of [this.pieces.faces, this.pieces.shadows]) {
       for (const ctx of sheets.contexts) on(ctx.canvas, "contextrestored", () => this.#restore());
     }
     for (const canvas of [this.lockedLayer, this.table.canvas, this.tray.canvas, this.lifted.canvas]) on(canvas, "contextrestored", () => this.#restore());
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(() => this.#sizeChanged());
     this.observer.observe(this.root);
+  }
+
+  /** In the background the size may change for a moment, for the pictures in the app switcher. That must not move anything. */
+  #sizeChanged() {
+    const { clientWidth: w, clientHeight: h } = this.root;
+    if (!document.hidden && (w !== this.width || h !== this.height)) this.resize();
   }
 
   async #restore() {
@@ -328,7 +332,6 @@ export class Board {
   makeRoom(height) {
     this.reserved = height;
     const from = { ...this.camera };
-    this.fitted = true;
     this.resize();
     const to = { ...this.camera }, start = performance.now();
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -576,7 +579,7 @@ export class Board {
    * First measures with nothing to draw: that is the most this device allows, for example 30 in Low Power Mode.
    */
   async measure(seconds = 6) {
-    const kept = this.game, camera = { ...this.camera }, fitted = this.fitted;
+    const kept = this.game, camera = { ...this.camera };
     const scattered = Object.assign(Object.create(Object.getPrototypeOf(kept)), {
       grid: this.grid, locked: new Set(), tray: [],
       groups: Array.from({ length: this.grid.pieceCount }, (_, i) => ({
@@ -624,7 +627,6 @@ export class Board {
       this.drag = null;
       this.game = kept;
       this.camera = camera;
-      this.fitted = fitted;
       this.testing = false;
       this.pointers.clear();
       if (!this.closed) { this.#arrange(); this.redraw(); }

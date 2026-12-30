@@ -166,6 +166,9 @@ const swipe = async (page, dx, dy) => {
   await page.waitForTimeout(150);
 };
 
+/** Whether two frames agree but for rounding; sides that are undefined do not count. */
+const same = (now, wanted) => { for (const [side, at] of Object.entries(wanted)) if (at !== undefined) assert.ok(Math.abs(now[side] - at) <= 2, `${side}: ${JSON.stringify(now)} is not ${JSON.stringify(wanted)}`); };
+
 test("the picture starts as large as possible and cannot be pushed away", async (t) => {
   const { page, problems, shot } = await visit(t);
   await start(page, PICTURE, 100);
@@ -184,6 +187,14 @@ test("the picture starts as large as possible and cannot be pushed away", async 
     const now = await frame(page);
     assert.ok(now.left >= 60 && now.right <= 1112 - 60 && now.top >= 0 && now.bottom <= first.bottom + 2, `still whole: ${JSON.stringify(now)}`);
   }
+  // Zooming out does nothing more.
+  await page.mouse.move(560, 350);
+  await page.mouse.wheel(0, 2000);
+  await page.waitForTimeout(150);
+  same(await frame(page), { ...first, left: undefined, right: undefined });
+  await page.click("#fit");
+  await page.waitForTimeout(150);
+  same(await frame(page), first);
   // Zoomed in it moves, but the middle of the screen always shows picture.
   await page.mouse.move(560, 350);
   await page.mouse.wheel(0, -400);
@@ -191,6 +202,44 @@ test("the picture starts as large as possible and cannot be pushed away", async 
   const corner = await frame(page);
   await shot("pushed-to-the-corner");
   assert.ok(corner.left > 70 && corner.left < 330 && corner.top > 10 && corner.top < 180, JSON.stringify(corner));
+  assert.deepEqual(problems, []);
+});
+
+test("turning the screen fits the picture again, but not in the background", async (t) => {
+  const { page, problems, shot } = await visit(t);
+  await start(page, PICTURE, 100);
+  await page.waitForTimeout(200);
+  const wide = await frame(page), zoomIn = async (x, y) => { await page.mouse.move(x, y); await page.mouse.wheel(0, -400); await page.waitForTimeout(150); };
+  const turn = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(400); };
+  await dragTo(page, inTray(0), [560, 640]);
+  await zoomIn(560, 350);
+  assert.ok((await frame(page)).bottom === undefined || Math.abs((await frame(page)).bottom - wide.bottom) > 20, "zoomed in");
+  await turn(834, 1112);
+  const upright = await frame(page);
+  await shot("turned-after-zoom");
+  assert.ok(upright.left < 30 && upright.right > 834 - 30, `whole width: ${JSON.stringify(upright)}`);
+  await page.click("#fit");
+  await page.waitForTimeout(150);
+  same(await frame(page), upright);
+  await zoomIn(400, 500);
+  await turn(1112, 834);
+  same(await frame(page), wide);
+
+  // iPadOS may turn an app in the background, only to take a picture of it.
+  await zoomIn(560, 350);
+  const zoomed = await frame(page), pieces = (await saved(page)).groups;
+  const hide = (hidden) => page.evaluate((value) => {
+    Object.defineProperty(document, "hidden", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await hide(true);
+  await turn(834, 1112);
+  await turn(1112, 834);
+  await hide(false);
+  await page.waitForTimeout(300);
+  assert.deepEqual(await frame(page), zoomed);
+  await hide(true);
+  assert.deepEqual((await saved(page)).groups, pieces);
   assert.deepEqual(problems, []);
 });
 

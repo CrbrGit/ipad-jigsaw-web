@@ -5,6 +5,7 @@ import logging
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 
 from PIL import Image
 
@@ -98,6 +99,28 @@ class LibraryTest(unittest.TestCase):
         (self.input / "Nature/Two.jpg").unlink()
         self.assertEqual({e["id"] for e in self.run_once()[1]}, {first["One"]})
         self.assertEqual(self.outputs(), ([first["One"]], [first["One"]]))
+
+    def test_newest_first(self):
+        def titles(at):
+            with unittest.mock.patch.object(prepare.time, "time", return_value=at):
+                return [e["title"]["en"] for e in self.run_once()[1]]
+        self.picture("Nature/B.jpg", "red")
+        self.picture("Animals/C.jpg", "blue")
+        titles(1000)
+        # As written by the version that did not record the time.
+        state = self.output / ".state.json"
+        old = json.loads(state.read_text())
+        for picture in old["pictures"].values():
+            del picture["added"]
+        state.write_text(json.dumps(old))
+        self.assertEqual(titles(2000), ["C", "B"])
+        self.picture("Nature/Z.jpg", "green")
+        self.picture("Nature/Y.jpg", "yellow")
+        self.assertEqual(titles(3000), ["Y", "Z", "C", "B"])
+        self.picture("Space/X.jpg", "white")
+        (self.input / "Nature/Z.jpg").rename(self.input / "Nature/A.jpg")
+        self.assertEqual(titles(4000), ["X", "A", "Y", "C", "B"])
+        self.assertNotIn("added", (self.output / "catalog.json").read_text())
 
     def test_an_empty_folder_removes_nothing(self):
         path = self.picture("One.jpg")

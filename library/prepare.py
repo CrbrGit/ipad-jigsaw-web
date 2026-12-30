@@ -178,6 +178,8 @@ class Library:
             return 0
         waiting = [name for name, mark in found.items() if settle and files.get(name, {}).get("mark") != mark and self.seen.get(name) != mark]
         self.seen = found
+        # The same for all pictures found together, so that those stay sorted by title.
+        self.now = int(time.time())
         last_catalog = time.monotonic()
         for name, mark in found.items():
             if name in waiting or files.get(name, {}).get("mark") == mark:
@@ -221,23 +223,26 @@ class Library:
             picture, thumb = (folder / "picture.jpg").read_bytes(), (folder / "thumb.jpg").read_bytes()
         self.write(self.target / "pictures" / f"{key}.jpg", picture)
         self.write(self.target / "thumbs" / f"{key}.jpg", thumb)
-        self.state["pictures"][key] = {"width": width, "height": height, "version": hashlib.sha256(picture + thumb).hexdigest()[:10]}
+        self.state["pictures"][key] = {"width": width, "height": height, "version": hashlib.sha256(picture + thumb).hexdigest()[:10], "added": self.now}
         return key
 
     def publish(self, found):
         """Writes the list the app reads, if it changed."""
-        entries = {}
+        entries, added = {}, {}
         for name, file in self.state["files"].items():
             key = file.get("id")
             if name not in found or not key or key in entries:
                 continue
             path = pathlib.PurePosixPath(name)
+            facts = dict(self.state["pictures"][key])
+            # Pictures from before this was recorded count as the oldest.
+            added[key] = facts.pop("added", 0)
             folder = path.parts[0] if len(path.parts) > 1 else ""
             more = details(self.source / name)
             title = {"en": title_of(path.stem)} if title_of(path.stem) else {}
             entries[key] = {"id": key, "category": CATEGORIES.get(plain(folder), text(folder.replace("_", " "), 40)),
-                            **more, "title": title | more.get("title", {}), **self.state["pictures"][key]}
-        content = json.dumps({"format": 1, "pictures": [entries[key] for key in sorted(entries, key=lambda k: (entries[k]["category"], entries[k]["title"].get("en", ""), k))]},
+                            **more, "title": title | more.get("title", {}), **facts}
+        content = json.dumps({"format": 1, "pictures": [entries[key] for key in sorted(entries, key=lambda k: (-added[k], entries[k]["category"], entries[k]["title"].get("en", ""), k))]},
                              ensure_ascii=False, separators=(",", ":")).encode()
         path = self.target / "catalog.json"
         if not path.exists() or path.read_bytes() != content:

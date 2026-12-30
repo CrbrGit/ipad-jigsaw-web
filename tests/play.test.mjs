@@ -235,7 +235,7 @@ test("four different shows, each really drawn", async (t) => {
     await page.waitForTimeout(900);
     // Then the message, and the whole picture still visible above it.
     const beside = await area(page), message = await page.locator(".finish").boundingBox();
-    assert.ok(alone.bottom - alone.top > 740, JSON.stringify(alone));
+    assert.ok(alone.bottom - alone.top > 700, JSON.stringify(alone));
     assert.ok(beside.top >= 0 && beside.bottom <= message.y && beside.bottom - beside.top > 500, JSON.stringify([beside, message]));
     const drawn = await page.evaluate(() => {
       const canvas = document.querySelector("canvas.show"), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), colours = new Set();

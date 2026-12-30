@@ -305,8 +305,8 @@ export class Board {
     this.hint = null;
     this.onComplete();
     if (this.game.locked.size < this.grid.pieceCount) this.#paintLocked(this.game.placeAtHome(0).locked);
+    this.tray.canvas.hidden = true;
     this.makeRoom(0);
-    this.dirty.tray = true;
     this.reveal = performance.now();
     this.#schedule();
   }

@@ -230,6 +230,7 @@ test("four different shows, each really drawn", async (t) => {
     assert.equal(await page.locator(".finish").count(), 0);
     await shot(`show-${name}`);
     const alone = await area(page);
+    assert.ok(await page.locator("canvas.tray").isHidden(), "nothing covers the picture");
     await page.waitForSelector("#done");
     await page.waitForTimeout(900);
     // Then the message, and the whole picture still visible above it.

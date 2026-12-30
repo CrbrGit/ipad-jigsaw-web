@@ -14,14 +14,15 @@ let browser;
 before(async () => { mkdirSync(shots, { recursive: true }); browser = await webkit.launch(); });
 after(() => browser.close());
 
-/** Serves the site in a subfolder, as a real server might. `changed` replaces the content of single files. */
+/** Serves the site in a subfolder, as a real server might. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
 async function serve() {
   const changed = {};
   const server = createServer((request, response) => {
-    const path = normalize(new URL(request.url, "http://x").pathname), name = path.replace(/^\/puzzle\//, "") || "index.html", file = join(site, name);
+    const { pathname, searchParams } = new URL(request.url, "http://x"), path = normalize(pathname), name = path.replace(/^\/puzzle\//, "") || "index.html", file = join(site, name);
     if (!path.startsWith("/puzzle/") || !existsSync(file)) { response.writeHead(404).end(); return; }
     response.writeHead(200, { "content-type": types[extname(file)] });
-    if (changed[name]) response.end(changed[name]); else createReadStream(file).pipe(response);
+    const content = typeof changed[name] === "function" ? changed[name](searchParams.get("v")) : changed[name];
+    if (content) response.end(content); else createReadStream(file).pipe(response);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${server.address().port}/puzzle/`, changed, stop: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };

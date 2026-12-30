@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lists every site file in sw.js with a version made from their contents. Run after each change; --check only verifies."""
+"""Lists every site file in sw.js with a fingerprint of its content, and a version made from all of them. Run after each change; --check only verifies."""
 import hashlib, json, pathlib, re, sys
 
 site = pathlib.Path(__file__).resolve().parent.parent / "site"
@@ -8,10 +8,12 @@ worker = site / "sw.js"
 files = sorted(p for p in site.rglob("*") if p.is_file() and p != worker and p.parent != site / "pictures" and not p.name.startswith("."))
 source = worker.read_text()
 digest = hashlib.sha256()
+names = {}
 for path in files:
-    digest.update(path.relative_to(site).as_posix().encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    name, content = path.relative_to(site).as_posix(), hashlib.sha256(path.read_bytes())
+    digest.update(name.encode() + b"\0" + content.digest())
+    names["./" if name == "index.html" else name] = content.hexdigest()[:12]
 digest.update(re.sub(r"(?m)^const (VERSION|FILES) = .*;$", "", source).encode())
-names = ["./"] + [p.relative_to(site).as_posix() for p in files if p.name != "index.html"]
 stamped = re.sub(r'(?m)^const VERSION = .*;$', f'const VERSION = "{digest.hexdigest()[:12]}";', source)
 stamped = re.sub(r"(?m)^const FILES = .*;$", lambda _: f"const FILES = {json.dumps(names)};", stamped)
 if "--check" in sys.argv:

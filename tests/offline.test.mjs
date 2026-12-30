@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -57,4 +58,46 @@ test("a new version waits, then replaces the old one and keeps the pictures", as
   const count = await page.evaluate(async () => { const n = (await window.caches.keys()).find((k) => k.startsWith("jigsaw-pictures")); return (await (await window.caches.open(n)).keys()).length; });
   assert.equal(count, 67);
   assert.deepEqual(problems, []);
+});
+
+/** Publishes a version with another style.css. `answer` is what the server or a cache in front of it gives for it. */
+async function publish(page, server, answer) {
+  const old = readFileSync(`${site}style.css`, "utf8"), css = `${old}\n/* next */\n`;
+  const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
+  const worker = readFileSync(`${site}sw.js`, "utf8"), entry = `"style.css": "${hash(old)}"`;
+  assert.ok(worker.includes(entry));
+  server.changed["style.css"] = (v) => answer({ old, css, isNew: v === hash(css) });
+  server.changed["sw.js"] = worker.replace(version(), "abcdef123456").replace(entry, `"style.css": "${hash(css)}"`);
+  return page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const found = new Promise((resolve) => registration.addEventListener("updatefound", () => resolve(registration.installing), { once: true }));
+    await registration.update();
+    const next = await found;
+    while (next.state === "installing") await new Promise((resolve) => setTimeout(resolve, 50));
+    const names = (await caches.keys()).filter((name) => name.startsWith("jigsaw-web "));
+    const styles = await Promise.all(names.map(async (name) => (await (await (await caches.open(name)).match("style.css")).text()).includes("/* next */")));
+    return { state: next.state, styles };
+  });
+}
+test("an update is complete although a cache still has old copies", async (t) => {
+  const { page, server, problems } = await visit(t);
+  await ready(page);
+  const { state, styles } = await publish(page, server, ({ old, css, isNew }) => (isNew ? css : old));
+  assert.equal(state, "installed");
+  assert.deepEqual(styles.sort(), [false, true]);
+  await Promise.all([page.waitForEvent("load"), page.click(".banner button")]);
+  await page.waitForSelector("main");
+  assert.ok((await page.evaluate(async () => (await fetch("style.css")).text())).includes("/* next */"));
+  assert.deepEqual(problems, []);
+});
+test("an outdated file is refused and the working version stays", async (t) => {
+  const { page, server } = await visit(t);
+  await ready(page);
+  const { state, styles } = await publish(page, server, ({ old }) => old);
+  assert.equal(state, "redundant");
+  assert.deepEqual(styles, [false]);
+  await page.reload();
+  await page.waitForSelector("main");
+  assert.equal(await page.locator(".banner button").count(), 0);
+  assert.ok((await page.textContent("main")).includes(version()));
 });

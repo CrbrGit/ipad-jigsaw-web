@@ -19,7 +19,7 @@ Everything the player creates stays on the iPad. Deleting the icon deletes it to
 
 ## Change
 
-After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new version; devices fetch it in the background and use it at the next launch. Pictures already stored are not fetched again.
+After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new version; devices fetch it in the background and use it at the next launch. Pictures already stored are not fetched again. Each file is requested under an address that changes with its content, and code is checked before it is stored, so a cache in front of the server (Cloudflare, for example) cannot mix old and new files.
 
 | Part | Where |
 |---|---|

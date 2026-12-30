@@ -74,7 +74,7 @@ input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; 
 
 #game { position: fixed; inset: 0; padding-top: env(safe-area-inset-top); overflow: hidden; background: var(--table); color: #fff; }
 .board { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom); }
-.board canvas, .confetti { position: absolute; left: 0; width: 100%; } .table, .lifted, .confetti { top: 0; } .tray { bottom: 0; } .lifted { touch-action: none; } .confetti { height: 100%; pointer-events: none; }
+.board canvas, .show { position: absolute; left: 0; width: 100%; } .table, .lifted, .show { top: 0; } .tray { bottom: 0; } .lifted { touch-action: none; } .show { height: 100%; pointer-events: none; }
 .bar, .tray-bar { position: absolute; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
 .bar { top: calc(10px + env(safe-area-inset-top)); justify-content: space-between; align-items: flex-start; } .bar > div { display: flex; gap: 10px; }
 .sides .bar { left: 13px; right: 13px; } .sides .bar > div { flex-direction: column; } .sides .time { width: 46px; padding: 0; font-size: .68rem; }
@@ -90,7 +90,7 @@ input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; 
 .reference img { display: block; width: 100%; border-radius: 12px; box-shadow: 0 6px 24px rgb(0 0 0 / .5); touch-action: none; } .reference .icon { position: absolute; top: 6px; right: 6px; color: #fff; background: rgb(0 0 0 / .6); }
 .busy { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 24px; border-radius: 24px; background: rgb(0 0 0 / .72); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .finish { position: absolute; bottom: calc(28px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: grid; gap: 16px; justify-items: center; text-align: center; width: max-content; max-width: calc(100vw - 32px); padding: 24px 40px; border-radius: 30px; color: var(--text); background: var(--card); box-shadow: 0 12px 50px rgb(0 0 0 / .5); }
-.finish h2 { font-size: 1.8rem; } .finish .figure { justify-items: center; }
+.finish h2 { font-size: 2.3rem; font-weight: 800; font-family: ui-rounded, system-ui, sans-serif; } .symbol { font-size: 4.6rem; line-height: 1; } .detail { font-size: 1.15rem; } .finish .figure { justify-items: center; }
 @media (prefers-color-scheme: dark) { dialog { --back: #1c1c1e; --card: #2c2c2e; } }
-@media (prefers-reduced-motion: no-preference) { .finish { animation: rise .45s ease-out; } @keyframes rise { from { opacity: 0; translate: 0 40px; } } }
+@media (prefers-reduced-motion: no-preference) { .finish { animation: rise .45s ease-out; } .symbol { animation: pop .9s .25s cubic-bezier(.3, 1.9, .5, 1) backwards; } @keyframes pop { from { transform: scale(.1) rotate(-40deg); } } @keyframes rise { from { opacity: 0; translate: 0 40px; } } }
 @media (max-width: 700px) { .tabs span, #edges .words, #shuffle .words { display: none; } .sizes { flex-wrap: wrap; } .sizes button { flex: 1 0 60px; } .bar, .tray-bar { gap: 6px; } .menu { min-width: 250px; } }

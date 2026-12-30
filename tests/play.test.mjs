@@ -210,3 +210,40 @@ test("the buttons fit upright in both languages", async (t) => {
     assert.ok(Math.max(...rights) <= 834 - 10, `${language}: ${Math.max(...rights)}`);
   }
 });
+
+const finish = async (page) => {
+  await start(page, PICTURE, 24);
+  for (let i = 0; i < 3; i++) { await page.click("#hint"); await page.click("#hint-place"); }
+  await page.waitForSelector("canvas.show");
+};
+
+test("four different shows, each really drawn", async (t) => {
+  const { page, server, problems, shot } = await visit(t, { query: "?nearly-done" });
+  for (const name of ["confetti", "balloons", "fireworks", "stars"]) {
+    await page.goto(`${server.url}?nearly-done&show=${name}`);
+    await finish(page);
+    await page.waitForSelector("#done");
+    await page.waitForTimeout(1800);
+    const drawn = await page.evaluate(() => {
+      const canvas = document.querySelector("canvas.show"), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), colours = new Set();
+      for (let i = 0; i < data.length; i += 4 * 13) if (data[i + 3] > 200 || Math.max(data[i], data[i + 1], data[i + 2]) > 90) colours.add(data[i] >> 4 << 8 | data[i + 1] >> 4 << 4 | data[i + 2] >> 4);
+      return colours.size;
+    });
+    assert.ok(drawn > 5, `${name}: ${drawn} colours`);
+    assert.equal(await page.getAttribute(".finish", "data-show"), name);
+    await shot(`show-${name}`);
+    await page.click("#done");
+  }
+  assert.deepEqual(problems, []);
+});
+
+test("never the same show twice in a row", async (t) => {
+  const { page, problems } = await visit(t, { query: "?nearly-done" }), seen = [];
+  for (let i = 0; i < 4; i++) {
+    await finish(page);
+    seen.push(await page.waitForSelector(".finish").then((e) => e.getAttribute("data-show")));
+    await page.click("#done");
+  }
+  assert.ok(seen.every((name, i) => name !== seen[i - 1]), seen.join());
+  assert.deepEqual(problems, []);
+});

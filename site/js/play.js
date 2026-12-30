@@ -1,6 +1,6 @@
 // One puzzle on the screen, from cutting to the congratulations.
 import { Board, BUTTONS, TRAY_HEIGHT } from "./board.js";
-import { confetti } from "./confetti.js";
+import { celebrate, nextShow, SHOWS } from "./celebrate.js";
 import { isOwn, loadPicture, pictureFile } from "./pictures.js";
 import { Pieces } from "./pieces.js";
 import { change, settings, TABLES } from "./settings.js";
@@ -11,7 +11,11 @@ import { button, choices, el, icon, iconButton, inform, sheet, shareFile, toggle
 
 const root = document.getElementById("game"), app = document.getElementById("app");
 const PRAISE = [k("Beautifully done!"), k("What a picture!"), k("Every piece in its place!"), k("Congratulations!"), k("A masterpiece, piece by piece."),
-  k("You have a sharp eye!"), k("Puzzle complete. Well played!"), k("That last piece felt good, didn't it?"), k("Patience pays off!"), k("Picture perfect!")];
+  k("You have a sharp eye!"), k("Puzzle complete. Well played!"), k("That last piece felt good, didn't it?"), k("Patience pays off!"), k("Picture perfect!"),
+  k("Bravo!"), k("You did it!"), k("Magnificent!"), k("Simply wonderful!")];
+/** Praise for what was special about this puzzle. */
+const detail = (pieces, hints) => hints === 0 && pieces >= 90 ? t("%lld pieces without a single hint. Impressive!", pieces)
+  : pieces >= 180 ? t("All %lld pieces! That takes real patience.", pieces) : t("You put all %lld pieces in their place.", pieces);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const figure = (value, label) => el("div", { class: "figure" }, el("b", {}, value), el("span", {}, label));
 
@@ -53,7 +57,7 @@ function leave() {
 
 function table(game, pieces, picture, busy, resolve) {
   const abort = new AbortController(), on = (target, type, handler) => target.addEventListener(type, handler, { signal: abort.signal });
-  let board, result, menu = null, reference = null;
+  let board, result, show, menu = null, reference = null;
   const time = el("span", { class: "time", hidden: !settings.showTimer, "aria-label": t("Time played") }, clock(game.elapsedSeconds));
   const note = el("p", { class: "tray-note", id: "tray-note", role: "status" });
   note.style.height = `${TRAY_HEIGHT}px`;
@@ -129,20 +133,22 @@ function table(game, pieces, picture, busy, resolve) {
     onComplete: () => {
       // Kept at once: closing the app during the celebration loses nothing.
       result = stored(store.finish(game));
+      show = nextShow();
       play("finish");
       closeMenu();
       reference?.remove();
       bar.hidden = trayBar.hidden = note.hidden = true;
       if (calm.matches) return;
-      const rain = el("canvas", { class: "confetti" });
+      const rain = el("canvas", { class: "show" });
       root.append(rain);
-      confetti(rain);
+      celebrate(rain, show);
     },
     onDone: async () => {
       const isBest = await result, file = await pictureFile(game.picture);
       const name = PRAISE[Math.floor(Math.random() * PRAISE.length)];
       const done = button(t("Done"), exit, { class: "main", id: "done" });
-      root.append(el("div", { class: "finish", role: "dialog", "aria-label": t(name) }, el("h2", {}, t(name)),
+      root.append(el("div", { class: "finish", role: "dialog", "aria-label": t(name), "data-show": show },
+        el("div", { class: "symbol", "aria-hidden": "true" }, SHOWS[show]), el("h2", {}, t(name)), el("p", { class: "detail" }, detail(game.grid.pieceCount, game.hintsUsed)),
         isBest ? el("p", { class: "best" }, icon("star"), t("New personal best!")) : null,
         el("div", { class: "figures" }, figure(clock(game.elapsedSeconds), t("Time")), figure(String(game.grid.pieceCount), t("Pieces")), figure(String(game.hintsUsed), t("Hints"))),
         el("div", { class: "row" }, file ? button(t("Share"), () => shareFile(asFile(file, game.picture)), {}) : null, done)));

@@ -258,6 +258,16 @@ export class Game {
 
   shuffleTray(tray, seed) { this.trays[tray] = new SeededRandom(seed).shuffled(this.trays[tray]); }
 
+  /** Pulls a group back when it lies further from the picture than the table shows zoomed out, so none gets lost. */
+  keepInReach(id) {
+    const group = this.group(id), { width, height } = this.grid;
+    const places = group.pieces.map((piece) => rotated(this.grid.home(piece), group.quarterTurns));
+    const mean = (axis) => places.reduce((sum, p) => sum + p[axis], 0) / places.length + group.offset[axis];
+    const x = mean("x"), y = mean("y");
+    group.offset.x += Math.min(Math.max(x, -0.45 * width), 1.45 * width) - x;
+    group.offset.y += Math.min(Math.max(y, -0.45 * height), 1.45 * height) - y;
+  }
+
   /** In its final place and, unless `anywhere`, held there by a corner or a locked neighbour. */
   #holds(group, anywhere = false) {
     return group.quarterTurns === 0 && Math.hypot(group.offset.x, group.offset.y) <= this.snapDistance

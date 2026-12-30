@@ -4,17 +4,17 @@ import { rotated } from "./engine.js";
 export const TRAY_HEIGHT = 116;
 const TRAY_STEP = 88, TRAY_PIECE = 62, GAP = 14, SLOP = 8, HINT_TIME = 5000, REVEAL_TIME = 900;
 /** Space for the row of tray buttons. */
-const BUTTONS = 60;
+export const BUTTONS = 60;
 
 const scratch = document.createElement("canvas").getContext("2d");
 
 export class Board {
   /**
    * `onChange` runs after every move, `onSnap` when pieces connect, `onComplete` at the last piece and `onDone` after
-   * the picture was revealed. `trayAt(x, y)` tells which tray button is at a point, `onHover` which one to highlight.
+   * the picture was revealed. `freeArea(width, height)` gives what the controls leave for the picture. `trayAt(x, y)` tells which tray button is at a point, `onHover` which one to highlight.
    */
-  constructor(root, { game, pieces, table, ghost, topInset, onChange, onSnap, onComplete, onDone, onHover, trayAt }) {
-    Object.assign(this, { root, game, pieces, topInset, onChange, onSnap, onComplete, onDone, onHover, trayAt });
+  constructor(root, { game, pieces, table, ghost, freeArea, onChange, onSnap, onComplete, onDone, onHover, trayAt }) {
+    Object.assign(this, { root, game, pieces, freeArea, onChange, onSnap, onComplete, onDone, onHover, trayAt });
     this.tableColour = table;
     this.ghost = ghost;
     this.selectedTray = 0;
@@ -31,6 +31,7 @@ export class Board {
     this.dirty = { table: true, tray: true, lifted: true };
     this.done = false;
     this.abort = new AbortController();
+    for (const { id } of game.groups) game.keepInReach(id);
     this.#drawLockedLayer();
     this.#listen();
     this.resize();
@@ -61,18 +62,30 @@ export class Board {
       ctx.canvas.height = Math.round(height * this.ratio);
       ctx.canvas.style.height = `${height}px`;
     }
+    this.area = this.freeArea(w, this.trayTop - BUTTONS);
+    this.fitZoom = Math.min((this.area.right - this.area.left) / this.grid.width, (this.area.bottom - this.area.top) / this.grid.height);
     if (firstTime || wasFitted) this.fit();
+    else { this.#zoomAround(w / 2, h / 2, 1); this.#limitCamera(); }
     this.#limitScroll();
     this.redraw();
   }
 
   fit() {
-    const margin = 16, top = this.topInset, bottom = this.trayTop - BUTTONS;
-    const zoom = Math.min((this.width - 2 * margin) / this.grid.width, (bottom - top) / this.grid.height);
-    this.camera = { zoom, x: (this.width - this.grid.width * zoom) / 2, y: top + (bottom - top - this.grid.height * zoom) / 2 };
-    this.fitZoom = zoom;
+    const { left, right, top, bottom } = this.area, zoom = this.fitZoom;
+    this.camera = { zoom, x: (left + right - this.grid.width * zoom) / 2, y: (top + bottom - this.grid.height * zoom) / 2 };
     this.fitted = true;
     this.redraw();
+  }
+
+  /** The picture stays in view: entirely when it fits, otherwise it fills the space but for a little slack at its edges. */
+  #limitCamera() {
+    const c = this.camera, { left, right, top, bottom } = this.area;
+    const limited = (start, length, low, high) => {
+      const extra = length - (high - low), slack = Math.min((high - low) / 4, extra);
+      return extra > 0 ? Math.min(Math.max(start, high - length - slack), low + slack) : Math.min(Math.max(start, low), high - length);
+    };
+    c.x = limited(c.x, this.grid.width * c.zoom, left, right);
+    c.y = limited(c.y, this.grid.height * c.zoom, top, bottom);
   }
 
   redraw() { this.dirty = { table: true, tray: true, lifted: true }; this.#schedule(); }
@@ -80,15 +93,12 @@ export class Board {
   toBoard(x, y) { return { x: (x - this.camera.x) / this.camera.zoom, y: (y - this.camera.y) / this.camera.zoom }; }
 
   #zoomAround(x, y, factor) {
-    const c = this.camera, zoom = Math.min(Math.max(c.zoom * factor, this.fitZoom * 0.4), this.fitZoom * 6), k = zoom / c.zoom;
+    const c = this.camera, zoom = Math.min(Math.max(c.zoom * factor, this.fitZoom * 0.5), this.fitZoom * 6), k = zoom / c.zoom;
     this.camera = { zoom, x: x - (x - c.x) * k, y: y - (y - c.y) * k };
   }
 
   #panned() {
-    // Some part of the picture's frame always stays in reach.
-    const c = this.camera, keep = 80, w = this.grid.width * c.zoom, h = this.grid.height * c.zoom;
-    c.x = Math.min(Math.max(c.x, keep - w), this.width - keep);
-    c.y = Math.min(Math.max(c.y, this.topInset + keep - h), this.trayTop - keep);
+    this.#limitCamera();
     this.fitted = false;
     this.dirty.table = this.dirty.lifted = true;
     this.#schedule();
@@ -268,7 +278,9 @@ export class Board {
       this.dirty.tray = true;
       this.#changed();
     } else {
-      this.#settle(this.game.drop(id));
+      const result = this.game.drop(id);
+      if (!result.joined && !result.locked.length) this.game.keepInReach(id);
+      this.#settle(result);
     }
   }
 

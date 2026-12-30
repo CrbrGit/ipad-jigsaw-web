@@ -72,14 +72,18 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .box { max-width: min(440px, calc(100vw - 32px)); text-align: center; } .box[open] { display: grid; gap: 14px; } .box p { color: var(--soft); white-space: pre-line; }
 input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; margin: 0; }
 
-#game { position: fixed; inset: 0; overflow: hidden; background: var(--table); color: #fff; }
+#game { position: fixed; inset: 0; padding-top: env(safe-area-inset-top); overflow: hidden; background: var(--table); color: #fff; }
 .board { position: absolute; inset: 0; padding-bottom: env(safe-area-inset-bottom); }
 .board canvas, .confetti { position: absolute; left: 0; width: 100%; } .table, .lifted, .confetti { top: 0; } .tray { bottom: 0; } .lifted { touch-action: none; } .confetti { height: 100%; pointer-events: none; }
 .bar, .tray-bar { position: absolute; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
-.bar { top: calc(10px + env(safe-area-inset-top)); }
+.bar { top: calc(10px + env(safe-area-inset-top)); justify-content: space-between; align-items: flex-start; } .bar > div { display: flex; gap: 10px; }
+.sides .bar { left: 13px; right: 13px; } .sides .bar > div { flex-direction: column; } .sides .time { width: 46px; padding: 0; font-size: .68rem; }
+.sides .menu { top: calc(10px + env(safe-area-inset-top)); right: 72px; } .sides .reference { top: calc(10px + env(safe-area-inset-top)); right: 72px; }
+.tray-note { position: absolute; left: 0; right: 0; bottom: env(safe-area-inset-bottom); display: grid; place-items: center; padding: 0 24px; text-align: center; color: rgb(255 255 255 / .88); pointer-events: none; }
 .bar button, .tray-bar button, .time { pointer-events: auto; color: #fff; background: rgb(20 22 26 / .62); box-shadow: 0 0 0 1px rgb(255 255 255 / .18); }
 .time { height: 46px; display: grid; place-items: center; padding: 0 16px; border-radius: 23px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tray-bar button:not(.icon) { display: flex; align-items: center; gap: 7px; padding: 0 14px; font-variant-numeric: tabular-nums; transition: transform .15s; } .tray-bar b { width: 1.5em; height: 1.5em; line-height: 1.4em; border: 1.8px solid; border-radius: 50%; font-size: .8rem; text-align: center; }
+.tray-bar button:not(.icon) { display: flex; align-items: center; gap: 7px; padding: 0 14px; font-variant-numeric: tabular-nums; transition: transform .15s; } .tray-bar button { white-space: nowrap; } .tray-bar b { font-weight: 500; opacity: .85; }
+@media (max-width: 960px) { .tray-bar { gap: 6px; } .tray-bar button:not(.icon) { padding: 0 11px; gap: 5px; font-size: .85rem; } .tray-bar svg { width: 1.3em; height: 1.3em; } }
 .bar [aria-pressed="true"], .tray-bar [aria-pressed="true"] { background: #0068d6; } .tray-bar .target { transform: scale(1.25); background: #1f8a3b; }
 .menu { position: absolute; top: calc(66px + env(safe-area-inset-top)); display: grid; gap: 8px; min-width: 290px; padding: 14px; border-radius: 24px; color: var(--text); background: var(--card); box-shadow: 0 12px 40px rgb(0 0 0 / .45); } .menu .toggle { padding: 0 6px; } .menu .swatches { padding: 6px; gap: 6px; flex-wrap: nowrap; }
 .reference { position: absolute; top: calc(70px + env(safe-area-inset-top)); right: 14px; width: 260px; } .reference.large { width: min(640px, 70vw); }
@@ -89,4 +93,4 @@ input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; 
 .finish h2 { font-size: 1.8rem; } .finish .figure { justify-items: center; }
 @media (prefers-color-scheme: dark) { dialog { --back: #1c1c1e; --card: #2c2c2e; } }
 @media (prefers-reduced-motion: no-preference) { .finish { animation: rise .45s ease-out; } @keyframes rise { from { opacity: 0; translate: 0 40px; } } }
-@media (max-width: 700px) { .tabs span, .wide { display: none; } .sizes { flex-wrap: wrap; } .sizes button { flex: 1 0 60px; } .bar, .tray-bar { gap: 6px; } .menu { min-width: 250px; } }
+@media (max-width: 700px) { .tabs span, #edges .words, #shuffle .words { display: none; } .sizes { flex-wrap: wrap; } .sizes button { flex: 1 0 60px; } .bar, .tray-bar { gap: 6px; } .menu { min-width: 250px; } }

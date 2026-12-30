@@ -1,5 +1,5 @@
 // One puzzle on the screen, from cutting to the congratulations.
-import { Board, TRAY_HEIGHT } from "./board.js";
+import { Board, BUTTONS, TRAY_HEIGHT } from "./board.js";
 import { confetti } from "./confetti.js";
 import { isOwn, loadPicture, pictureFile } from "./pictures.js";
 import { Pieces } from "./pieces.js";
@@ -55,6 +55,8 @@ function table(game, pieces, picture, busy, resolve) {
   const abort = new AbortController(), on = (target, type, handler) => target.addEventListener(type, handler, { signal: abort.signal });
   let board, result, menu = null, reference = null;
   const time = el("span", { class: "time", hidden: !settings.showTimer, "aria-label": t("Time played") }, clock(game.elapsedSeconds));
+  const note = el("p", { class: "tray-note", id: "tray-note", role: "status" });
+  note.style.height = `${TRAY_HEIGHT}px`;
   const closeMenu = () => { menu?.remove(); menu = null; };
   /** A small window below the button that opened it. */
   const openMenu = (opener, name, ...content) => {
@@ -62,15 +64,15 @@ function table(game, pieces, picture, busy, resolve) {
     closeMenu();
     menu = el("div", { class: "menu", "data-name": name }, ...content);
     root.append(menu);
-    menu.style.right = `${Math.max(12, innerWidth - opener.getBoundingClientRect().right - 40)}px`;
+    if (!root.classList.contains("sides")) menu.style.right = `${Math.max(12, innerWidth - opener.getBoundingClientRect().right - 40)}px`;
   };
   const save = () => { if (!game.isComplete) stored(store.save(game)); };
   const exit = () => { clearInterval(ticking); abort.abort(); board.close(); resolve(); };
 
   const trays = game.trays.map((_, i) => el("button", {
     type: "button", id: `tray-${i}`, "aria-label": i ? t("Sorting tray %lld", i) : t("Main tray"), onclick: () => { board.selectTray(i); update(); },
-  }, i ? el("b", {}, String(i)) : icon("tray"), el("span", {})));
-  const edges = el("button", { type: "button", id: "edges", onclick: () => { board.setEdgesOnly(!board.edgesOnly); update(); } }, icon("edges"), el("span", { class: "wide" }, t("Edges Only")));
+  }, el("span", { class: "words" }, i ? t("Tray %lld", i) : t("Pieces")), el("b", {})));
+  const edges = el("button", { type: "button", id: "edges", onclick: () => { board.setEdgesOnly(!board.edgesOnly); update(); } }, icon("edges"), el("span", { class: "words" }, t("Edges Only")));
   const showPicture = iconButton("photos", t("Show Picture"), () => {
     if (reference) { reference.remove(); reference = null; } else { reference = referencePicture(picture, () => { reference = null; update(); }); root.append(reference); }
     update();
@@ -80,31 +82,43 @@ function table(game, pieces, picture, busy, resolve) {
       tray.lastChild.textContent = String(game.trays[i].length);
       tray.setAttribute("aria-pressed", String(board.selectedTray === i));
     });
+    const chosen = board.selectedTray;
+    note.textContent = board.trayPieces.length ? "" : game.trays[chosen].length ? t("No edge pieces left here.")
+      : chosen ? t("Drag pieces onto the “Tray %lld” button to sort them, for example all the sky.", chosen) : t("No pieces left here.");
     edges.setAttribute("aria-pressed", String(board.edgesOnly));
     showPicture.setAttribute("aria-pressed", String(Boolean(reference)));
     surface.setAttribute("aria-label", `${t("Puzzle table")}, ${percent(game.progress)}`);
   };
 
   const surface = el("canvas", { class: "lifted", role: "img" });
-  const bar = el("div", { class: "bar" },
-    iconButton("back", t("Back to Puzzles"), () => { if (!board.testing && !board.done) { save(); exit(); } }, { id: "back" }), time, el("span", { class: "space" }),
+  const bar = el("div", { class: "bar" }, el("div", {},
+    iconButton("back", t("Back to Puzzles"), () => { if (!board.testing && !board.done) { save(); exit(); } }, { id: "back" }), time), el("div", {},
     iconButton("bulb", t("Hint"), (e) => openMenu(e.currentTarget, "hint",
       button(t("Show Where a Piece Goes"), () => { closeMenu(); board.showHint(); update(); }, { id: "hint-show" }),
       button(t("Place a Piece for Me"), () => { closeMenu(); board.placeOnePiece(); update(); }, { id: "hint-place" })), { id: "hint" }),
     showPicture,
     iconButton("sliders", t("Table Options"), (e) => openMenu(e.currentTarget, "options",
       toggle(t("Faint Picture on the Table"), null, settings.ghost, (ghost) => { change({ ghost }); board.setGhost(ghost); }, { id: "ghost" }),
+      toggle(t("Sounds"), null, settings.sounds, (sounds) => { change({ sounds }); prepareSounds(); }, { id: "table-sounds" }),
       toggle(t("Show Timer"), null, settings.showTimer, (showTimer) => { change({ showTimer }); time.hidden = !showTimer; }),
       tableChoice((colour) => { root.style.setProperty("--table", colour); board.setTable(colour); }),
       button(t("Speed Test"), () => { closeMenu(); speedTest(); }, { id: "speed-test" })), { id: "options" }),
-    iconButton("fit", t("Fit to Screen"), () => { if (!board.testing) board.fit(); }, { id: "fit" }));
+    iconButton("fit", t("Fit to Screen"), () => { if (!board.testing) board.fit(); }, { id: "fit" })));
+  /** Puts the upper controls beside the picture instead of above when that makes it larger. */
+  const freeArea = (width, bottom) => {
+    const inset = parseFloat(getComputedStyle(root).paddingTop) || 0, { width: w, height: h } = game.grid;
+    const above = { left: 12, right: width - 12, top: inset + 66, bottom }, beside = { left: 72, right: width - 72, top: inset + 10, bottom };
+    const scale = (a) => Math.min((a.right - a.left) / w, (a.bottom - a.top) / h), sides = scale(beside) > scale(above);
+    root.classList.toggle("sides", sides);
+    return sides ? beside : above;
+  };
   const trayBar = el("div", { class: "tray-bar" }, ...trays, el("span", { class: "space" }), edges,
-    iconButton("shuffle", t("Shuffle Tray"), () => board.shuffleTray(), { id: "shuffle" }));
+    el("button", { type: "button", id: "shuffle", "aria-label": t("Shuffle Tray"), onclick: () => board.shuffleTray() }, icon("shuffle"), el("span", { class: "words" }, t("Shuffle"))));
   trayBar.style.bottom = `calc(${TRAY_HEIGHT + 8}px + env(safe-area-inset-bottom))`;
-  root.replaceChildren(el("div", { class: "board" }, el("canvas", { class: "table" }), el("canvas", { class: "tray" }), surface), bar, trayBar, busy);
+  root.replaceChildren(el("div", { class: "board" }, el("canvas", { class: "table" }), el("canvas", { class: "tray" }), surface), note, bar, trayBar, busy);
 
   board = new Board(root.firstChild, {
-    game, pieces, table: TABLES[settings.table][1], ghost: settings.ghost, topInset: bar.getBoundingClientRect().bottom + 10,
+    game, pieces, table: TABLES[settings.table][1], ghost: settings.ghost, freeArea,
     onChange: () => { save(); update(); },
     onSnap: () => play("snap"),
     onHover: (tray) => trays.forEach((element, i) => element.classList.toggle("target", i === tray)),
@@ -118,7 +132,7 @@ function table(game, pieces, picture, busy, resolve) {
       play("finish");
       closeMenu();
       reference?.remove();
-      bar.hidden = trayBar.hidden = true;
+      bar.hidden = trayBar.hidden = note.hidden = true;
       if (calm.matches) return;
       const rain = el("canvas", { class: "confetti" });
       root.append(rain);

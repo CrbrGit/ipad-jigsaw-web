@@ -125,3 +125,12 @@ test("texts are complete in both languages", () => {
   }
   assert.deepEqual(missing, []);
 });
+test("pieces far away come back in reach, others stay", () => {
+  const game = newGame(), { width, height } = game.grid;
+  const place = (id) => { const g = game.group(id), home = game.grid.home(g.pieces[0]); return { x: home.x + g.offset.x, y: home.y + g.offset.y }; };
+  const far = game.takeFromTray(50, { x: width * 9, y: -height * 9 }), near = game.takeFromTray(51, { x: 10, y: 10 });
+  game.keepInReach(far);
+  game.keepInReach(near);
+  close(place(far), { x: 1.45 * width, y: -0.45 * height });
+  close(place(near), { x: 10, y: 10 });
+});

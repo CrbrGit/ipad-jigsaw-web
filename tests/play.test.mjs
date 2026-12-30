@@ -26,7 +26,11 @@ test("drag, scroll, sort, save and resume", async (t) => {
   const box = await page.locator("#tray-2").boundingBox();
   await dragTo(page, [700, 400], [box.x + box.width / 2, box.y + box.height / 2]);
   assert.equal((await saved(page)).trays[2].length, 1);
+  await page.click("#tray-3");
+  assert.match(await page.textContent("#tray-note"), /“Tray 3”/);
+  await shot("empty-tray");
   await page.click("#tray-2");
+  assert.equal(await page.textContent("#tray-note"), "");
   assert.equal(await page.getAttribute("#tray-2", "aria-pressed"), "true");
   await dragTo(page, inTray(0), [300, 300]);
   game = await saved(page);
@@ -41,6 +45,8 @@ test("drag, scroll, sort, save and resume", async (t) => {
   await shot("edges-and-picture");
   await page.click("#options");
   await page.click("label:has(#ghost)");
+  await page.click("label:has(#table-sounds)");
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("jigsaw-settings")).sounds), false);
   await page.click('.menu [data-value="oak"]');
   await page.waitForTimeout(200);
   await shot("options");
@@ -148,4 +154,59 @@ test("500 pieces, speed test, puzzle unchanged by it", async (t) => {
   const now = await saved(page);
   assert.deepEqual([now.groups, now.trays, now.locked], [before.groups, before.trays, before.locked]);
   assert.deepEqual(problems, []);
+});
+
+/** Where the picture's frame is on the screen, found by its light outline in the pixels of the middle row and column. */
+const frame = (page) => page.evaluate(() => {
+  const canvas = document.querySelector(".table"), ctx = canvas.getContext("2d"), r = devicePixelRatio, { width, height } = canvas;
+  const edges = (data) => {
+    const marks = [];
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 95) marks.push(i / 4 / r);
+    return [marks[0], marks.at(-1)];
+  };
+  const [left, right] = edges(ctx.getImageData(0, height * 0.4, width, 1).data), [top, bottom] = edges(ctx.getImageData(width / 2, 0, 1, height).data);
+  return { left, right, top, bottom };
+});
+const swipe = async (page, dx, dy) => {
+  await page.mouse.move(560, 350); await page.mouse.down(); await page.mouse.move(560 + dx, 350 + dy, { steps: 6 }); await page.mouse.up();
+  await page.waitForTimeout(150);
+};
+
+test("the picture starts as large as possible and cannot be pushed away", async (t) => {
+  const { page, problems, shot } = await visit(t);
+  await start(page, PICTURE, 100);
+  await page.waitForTimeout(200);
+  const first = await frame(page);
+  t.diagnostic(`frame ${JSON.stringify(first)}`);
+  assert.ok(first.top < 16 && first.bottom > 834 - 116 - 60 - 4 && first.bottom < 834 - 116 - 48, "from the top edge to the buttons");
+  // Nothing covers it, and the buttons are all on the screen.
+  const boxes = await page.evaluate(() => [...document.querySelectorAll("#game button")].map((b) => { const r = b.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }));
+  for (const b of boxes) {
+    assert.ok(b.left >= 0 && b.right <= 1112, JSON.stringify(b));
+    assert.ok(b.right <= first.left || b.left >= first.right || b.top >= first.bottom - 5, `covers the picture: ${JSON.stringify(b)}`);
+  }
+  for (const [dx, dy] of [[500, 300], [-500, -300]]) {
+    await swipe(page, dx, dy);
+    const now = await frame(page);
+    assert.ok(now.left >= 60 && now.right <= 1112 - 60 && now.top >= 0 && now.bottom <= first.bottom + 2, `still whole: ${JSON.stringify(now)}`);
+  }
+  // Zoomed in it moves, but the middle of the screen always shows picture.
+  await page.mouse.move(560, 350);
+  await page.mouse.wheel(0, -400);
+  for (let i = 0; i < 6; i++) await swipe(page, 500, 300);
+  const corner = await frame(page);
+  await shot("pushed-to-the-corner");
+  assert.ok(corner.left > 70 && corner.left < 330 && corner.top > 10 && corner.top < 180, JSON.stringify(corner));
+  assert.deepEqual(problems, []);
+});
+
+test("the buttons fit upright in both languages", async (t) => {
+  for (const language of ["en-GB", "fr-FR"]) {
+    const { page, shot } = await visit(t, { language, size: { width: 834, height: 1112 } });
+    await start(page, PICTURE, 500);
+    await page.waitForTimeout(200);
+    await shot(`upright-${language.slice(0, 2)}`);
+    const rights = await page.evaluate(() => [...document.querySelectorAll("#game button")].map((b) => b.getBoundingClientRect().right));
+    assert.ok(Math.max(...rights) <= 834 - 10, `${language}: ${Math.max(...rights)}`);
+  }
 });

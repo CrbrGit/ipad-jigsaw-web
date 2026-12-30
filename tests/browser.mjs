@@ -69,8 +69,8 @@ export const onBoard = (page) => page.waitForSelector("#tray-0", { state: "visib
 export const placeOf = (page, piece) => page.evaluate(async (wanted) => {
   const { store } = await import("./js/store.js"), { PuzzleGrid } = await import("./js/engine.js");
   const grid = new PuzzleGrid((await store.games())[0].data.grid), home = grid.home(wanted);
-  const top = document.querySelector(".bar").getBoundingClientRect().bottom + 10, bottom = innerHeight - 116 - 60;
-  const zoom = Math.min((innerWidth - 32) / grid.width, (bottom - top) / grid.height);
+  const sides = document.getElementById("game").classList.contains("sides"), top = sides ? 10 : 66, bottom = innerHeight - 116 - 60;
+  const zoom = Math.min((innerWidth - (sides ? 144 : 24)) / grid.width, (bottom - top) / grid.height);
   return [(innerWidth - grid.width * zoom) / 2 + home.x * zoom, top + (bottom - top - grid.height * zoom) / 2 + home.y * zoom];
 }, piece);
 export const inTray = (index, height = 834) => [58 + index * 88, height - 54];

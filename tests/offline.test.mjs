@@ -97,7 +97,7 @@ test("an outdated file is refused and the working version stays", async (t) => {
   assert.equal(state, "redundant");
   assert.deepEqual(styles, [false]);
   await page.reload();
-  await page.waitForSelector("main");
+  await ready(page);
   assert.equal(await page.locator(".banner button").count(), 0);
   assert.ok((await page.textContent("main")).includes(version()));
 });

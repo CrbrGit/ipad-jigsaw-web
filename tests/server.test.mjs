@@ -1,10 +1,9 @@
 // The picture library that library/prepare.py makes on the server, with thousands of pictures.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { onBoard, picturesShown, saved, site, visit } from "./browser.mjs";
+import { HALLSTATT, libraryFile, onBoard, picturesShown, saved, visit } from "./browser.mjs";
 
-const PICTURE = readFileSync(`${site}pictures/hallstatt.jpg`), THUMB = readFileSync(`${site}thumbs/hallstatt.jpg`);
+const PICTURE = libraryFile(`pictures/${HALLSTATT}.jpg`), THUMB = libraryFile(`thumbs/${HALLSTATT}.jpg`);
 const id = (n) => `p-${n.toString(16).padStart(16, "0")}`;
 const entry = (n) => ({ id: id(n), version: "0123456789", category: ["nature", "animals", "Family", ""][n % 4], title: n % 10 ? { en: `Picture ${n}` } : {},
   ...n % 2 ? { author: `Author ${n}`, license: "CC0", source: `https://example.org/${n}` } : {} });
@@ -36,7 +35,7 @@ test("3,000 pictures: small ones and the next puzzles on the device, the rest on
   const opened = Date.now();
   await page.click("#tab-puzzles");
   await page.waitForSelector(".grid .card");
-  t.diagnostic(`The page with 3,067 pictures opens in ${Date.now() - opened} ms`);
+  t.diagnostic(`The page with 3,000 pictures opens in ${Date.now() - opened} ms`);
   await page.click('.chips [data-value="Family"]');
   await picturesShown(page);
   await shot("library-family");
@@ -78,7 +77,7 @@ test("3,000 pictures: small ones and the next puzzles on the device, the rest on
 test("new pictures arrive without a new version, removed ones leave", async (t) => {
   const { page, server, problems } = await visit(t, { library: library(many(3)) });
   await settled(page);
-  assert.equal((await onDevice(page)).pictures.length, 70);
+  assert.equal((await onDevice(page)).pictures.length, 3);
   await page.click("#tab-puzzles");
   // Something unfinished with picture 1, then 0 and 1 go and 3 comes.
   await page.click('.chips [data-value="animals"]');
@@ -114,16 +113,16 @@ test("finished puzzles can be hidden", async (t) => {
   const { page, problems } = await visit(t, { query: "?nearly-done" });
   assert.equal(await page.locator("#unfinished").count(), 0);
   await page.click('.chips [data-value="cities"]');
-  await page.click('.grid [data-picture="hallstatt"]');
+  await page.click(`.grid [data-picture="${HALLSTATT}"]`);
   await page.click("#size-24");
   await page.click("#start");
   await onBoard(page);
   for (let i = 0; i < 3; i++) { await page.click("#hint"); await page.click("#hint-place"); }
   await page.click("#done");
-  await page.waitForSelector('.grid [data-picture="hallstatt"]');
+  await page.waitForSelector(`.grid [data-picture="${HALLSTATT}"]`);
   await page.click("label:has(#unfinished)");
-  assert.equal(await page.locator('.grid [data-picture="hallstatt"]').count(), 0);
-  assert.ok(await page.locator(".grid .card").count() > 3);
+  assert.equal(await page.locator(`.grid [data-picture="${HALLSTATT}"]`).count(), 0);
+  assert.equal(await page.locator(".grid .card").count(), 1);
   assert.deepEqual(problems, []);
 });
 

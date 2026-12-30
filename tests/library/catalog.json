@@ -1,0 +1,131 @@
+{
+ "format": 1,
+ "pictures": [
+  {
+   "id": "p-ccb5d00f4e85f3dc",
+   "category": "cities",
+   "title": {
+    "en": "Hallstatt in Autumn",
+    "fr": "Hallstatt en automne"
+   },
+   "author": "Joss Woodhead",
+   "source": "https://commons.wikimedia.org/wiki/File:Hallstatt_in_Autumn_(Unsplash).jpg",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1366,
+   "version": "595519d898"
+  },
+  {
+   "id": "p-d9b891481a6baa9f",
+   "category": "cities",
+   "title": {
+    "en": "Brooklyn Bridge",
+    "fr": "Pont de Brooklyn"
+   },
+   "author": "Jacob Copus",
+   "source": "https://commons.wikimedia.org/wiki/File:Brooklyn_Bridge_tower_(Unsplash).jpg",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1366,
+   "version": "3c7a4547e2"
+  },
+  {
+   "id": "p-57da7183c9ba3d9f",
+   "category": "food",
+   "title": {
+    "en": "Chocolate Chip Cookies",
+    "fr": "Cookies aux pépites de chocolat"
+   },
+   "author": "Erol Ahmed",
+   "source": "https://commons.wikimedia.org/wiki/File:Chocolate_Chip_Cookies_(Unsplash).jpg",
+   "license": "CC0",
+   "width": 1366,
+   "height": 2048,
+   "version": "915fe17f3d"
+  },
+  {
+   "id": "p-62f760a2a7550653",
+   "category": "food",
+   "title": {
+    "en": "Plate of Berries",
+    "fr": "Assiette de fruits rouges"
+   },
+   "author": "Cecilia Par",
+   "source": "https://commons.wikimedia.org/wiki/File:Fruit_Platter_(Unsplash).jpg",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1377,
+   "version": "91978d3825"
+  },
+  {
+   "id": "p-936650883076d1c4",
+   "category": "space",
+   "title": {
+    "en": "Aurora from Space",
+    "fr": "Aurore vue de l'espace"
+   },
+   "author": "NASA",
+   "source": "https://images.nasa.gov/details/iss072e159172",
+   "license": "NASA media guidelines",
+   "width": 2048,
+   "height": 1366,
+   "version": "542725c15b"
+  },
+  {
+   "id": "p-eb379227310f57eb",
+   "category": "space",
+   "title": {
+    "en": "Crab Nebula",
+    "fr": "Nébuleuse du Crabe"
+   },
+   "author": "NASA/ESA/JPL/Arizona State Univ.",
+   "source": "https://images.nasa.gov/details/PIA03606",
+   "license": "NASA media guidelines",
+   "width": 2048,
+   "height": 2048,
+   "version": "5b7be0b81e"
+  },
+  {
+   "id": "p-357ffa9d8f9e551c",
+   "category": "animals",
+   "title": {
+    "en": "Red Fox",
+    "fr": "Renard roux"
+   },
+   "author": "Ray Hennessy",
+   "source": "https://commons.wikimedia.org/wiki/File:Red_fox_gazing_in_the_direction_of_the_setting_sun.jpg",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1363,
+   "version": "dc45b1c71a"
+  },
+  {
+   "id": "p-9c942401b3421ff3",
+   "category": "art",
+   "title": {
+    "en": "The Great Wave",
+    "fr": "La Grande Vague"
+   },
+   "author": "Katsushika Hokusai, ca. 1830–32. The Metropolitan Museum of Art",
+   "source": "https://www.metmuseum.org/art/collection/search/45434",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1377,
+   "version": "350f876ba9"
+  },
+  {
+   "id": "p-1ee14d639cea0237",
+   "category": "nature",
+   "title": {
+    "en": "Waterfall in the Fern Forest",
+    "fr": "Cascade dans la forêt de fougères"
+   },
+   "author": "Steve Bittinger",
+   "source": "https://commons.wikimedia.org/wiki/File:Blue_stream_with_a_waterfall_(Unsplash).jpg",
+   "license": "CC0",
+   "width": 2048,
+   "height": 1366,
+   "version": "f6e474858e"
+  }
+ ]
+}

@@ -14,11 +14,16 @@ let browser;
 before(async () => { mkdirSync(shots, { recursive: true }); browser = await webkit.launch(); });
 after(() => browser.close());
 
+const fixture = new URL("library/", import.meta.url);
+export const libraryFile = (name) => { const file = new URL(name, fixture); return existsSync(file) ? readFileSync(file) : undefined; };
+/** Ids of two pictures in tests/library. */
+export const HALLSTATT = "p-ccb5d00f4e85f3dc", COOKIES = "p-57da7183c9ba3d9f";
+
 /** An empty library, as the server program writes it before there are pictures. */
 const NO_LIBRARY = JSON.stringify({ format: 1, pictures: [] });
 
-/** Serves the site in a subfolder, as a real server might. `library(name)` gives the content of files in the picture library. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
-async function serve(library = () => undefined) {
+/** Serves the site in a subfolder, as a real server might. `library(name)` gives the content of files in the picture library, by default those of tests/library. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
+async function serve(library = libraryFile) {
   const changed = {}, asked = [];
   const state = { library };
   const server = createServer((request, response) => {
@@ -39,7 +44,7 @@ async function serve(library = () => undefined) {
   return { url: `http://127.0.0.1:${server.address().port}/puzzle/`, changed, asked, state, stop: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
 }
 
-export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, library } = {}) {
+export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, library, shows = ".grid .card" } = {}) {
   const server = await serve(library);
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, locale: language, colorScheme: dark ? "dark" : "light", acceptDownloads: true });
   const page = await context.newPage(), problems = [], elsewhere = [];
@@ -50,7 +55,8 @@ export async function visit(t, { language = "en-GB", query = "", size = { width:
   page.on("request", (r) => { if (!r.url().startsWith(server.url) && !/^(data|blob):/.test(r.url())) elsewhere.push(r.url()); });
   t.after(async () => { if (problems.length) t.diagnostic(`Error on the page: ${problems.join(" | ")}`); await context.close(); await server.stop(); });
   await page.goto(server.url + query);
-  await page.waitForSelector("main");
+  // The pictures come a moment later than the page.
+  await page.waitForSelector(shows);
   // Playwright adds an inline style for each screenshot, which our security policy refuses: not a fault of the page.
   const shot = async (name) => {
     const already = problems.length;

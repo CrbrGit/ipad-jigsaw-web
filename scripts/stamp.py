@@ -4,8 +4,7 @@ import hashlib, json, pathlib, re, sys
 
 site = pathlib.Path(__file__).resolve().parent.parent / "site"
 worker = site / "sw.js"
-# The large pictures are stored separately, by their own versions in the catalog.
-files = sorted(p for p in site.rglob("*") if p.is_file() and p != worker and p.parent != site / "pictures" and not p.name.startswith("."))
+files = sorted(p for p in site.rglob("*") if p.is_file() and p != worker and not p.name.startswith("."))
 source = worker.read_text()
 digest = hashlib.sha256()
 names = {}

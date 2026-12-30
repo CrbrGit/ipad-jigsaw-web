@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { dragTo, inTray, onBoard, painted, picturesShown, saved, site, start, version, visit } from "./browser.mjs";
+import { COOKIES, HALLSTATT, dragTo, inTray, onBoard, painted, picturesShown, saved, site, start, version, visit } from "./browser.mjs";
 
-const PICTURE = "hallstatt", OTHER = "cookies";
+const PICTURE = HALLSTATT, OTHER = COOKIES;
 const ready = async (page) => { await page.click("#tab-settings"); await page.waitForSelector('#offline-status[data-ready="true"]', { timeout: 40_000 }); };
 
 test("everything works with the server switched off, in French and upright", async (t) => {
@@ -57,7 +57,7 @@ test("a new version waits, then replaces the old one and keeps the pictures", as
   const names = await caches();
   assert.equal(names.length, 3, names.join());
   const count = await page.evaluate(async () => { const n = (await window.caches.keys()).find((k) => k.startsWith("jigsaw-pictures")); return (await (await window.caches.open(n)).keys()).length; });
-  assert.equal(count, 67);
+  assert.equal(count, 9);
   assert.deepEqual(problems, []);
 });
 

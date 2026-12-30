@@ -75,13 +75,13 @@ export async function savePictures() {
   if (saving) { again = true; return; }
   saving = true;
   try {
-    const wanted = await wantedPictures(), all = [...known.values()], library = all.filter((p) => p.library);
-    const total = wanted.length + library.filter((p) => !p.gone).length;
+    const wanted = await wantedPictures(), all = [...known.values()];
+    const total = wanted.length + catalog.length;
     let left = 0;
     const progress = (change) => { left += change; if (left > 0) say(t("Saving pictures for offline use: %lld of %lld", Math.max(0, total - left), total)); };
     let failed = await sync(await pictureStore(), wanted.map(pictureUrl), all.filter((p) => p.gone).map(pictureUrl), progress);
-    failed += await sync(await libraryStore(), library.filter((p) => !p.gone).map(thumbUrl), ["library/catalog.json", ...library.filter((p) => p.gone).map(thumbUrl)], progress);
-    if (failed) say(t("Not all pictures are saved yet. Open the app again when online."));
+    failed += await sync(await libraryStore(), catalog.map(thumbUrl), ["library/catalog.json", ...all.filter((p) => p.gone).map(thumbUrl)], progress);
+    if (failed || !catalog.length) say(t("Not all pictures are saved yet. Open the app again when online."));
     else if (wanted.length === catalog.length) say(t("Ready to play without internet"), true);
     else say(`${t("Ready to play without internet")}. ${t("%lld of %lld pictures are on this device, the others load when you open them.", wanted.length, catalog.length)}`, true);
   } catch (error) {
@@ -91,9 +91,9 @@ export async function savePictures() {
 }
 
 let looked = 0;
-/** Asks the server for new pictures, at most once an hour while the app stays open. */
+/** Asks the server for new pictures, at most once an hour while the app stays open, unless there are none yet. */
 async function lookForPictures() {
-  if (Date.now() - looked < 3_600_000) return;
+  if (catalog.length && Date.now() - looked < 3_600_000) return;
   looked = Date.now();
   if (await refreshLibrary()) dispatchEvent(new Event("library-changed"));
 }

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { dragTo, inTray, onBoard, picturesShown, saved, site, start, stored, visit } from "./browser.mjs";
+import { HALLSTATT, dragTo, inTray, libraryFile, onBoard, picturesShown, saved, start, stored, visit } from "./browser.mjs";
 
-const PICTURE = "hallstatt";
+const PICTURE = HALLSTATT;
 /** A photo that carries hidden information, as those from a camera do. */
 const photo = () => {
-  const jpeg = readFileSync(`${site}pictures/${PICTURE}.jpg`), note = Buffer.from("Exif\0\0SECRET-PLACE"), head = Buffer.from([0xff, 0xe1, 0, note.length + 2]);
+  const jpeg = libraryFile(`pictures/${PICTURE}.jpg`), note = Buffer.from("Exif\0\0SECRET-PLACE"), head = Buffer.from([0xff, 0xe1, 0, note.length + 2]);
   return { name: "photo.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([jpeg.subarray(0, 2), head, note, jpeg.subarray(2)]) };
 };
 const addPhoto = async (page) => {
@@ -17,12 +17,11 @@ const addPhoto = async (page) => {
 
 test("all pictures, categories and setup", async (t) => {
   const { page, problems, elsewhere, shot } = await visit(t);
-  assert.equal(await page.locator(".grid .card").count(), 60);
+  assert.equal(await page.locator(".grid .card").count(), 9);
   await picturesShown(page);
   await shot("library");
   await page.click('.chips [data-value="space"]');
-  const some = await page.locator(".grid .card").count();
-  assert.ok(some > 3 && some < 30, `${some} in one category`);
+  assert.equal(await page.locator(".grid .card").count(), 2);
   await page.click('.chips [data-value="all"]');
   await page.click("#daily");
   await page.click("#size-200");
@@ -31,10 +30,6 @@ test("all pictures, categories and setup", async (t) => {
   await page.click("#about summary");
   assert.match(await page.textContent("#about"), / · (CC0|NASA).*https:/);
   await page.click(".sheet [aria-label=Close]");
-  // The rest of the cards comes with scrolling.
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-  await page.waitForFunction(() => document.querySelectorAll(".grid .card").length === 67);
-  await page.evaluate(() => scrollTo(0, 0));
   // Choices are remembered, and tapping twice opens only one window.
   await page.reload();
   await page.locator(`[data-picture="${PICTURE}"]`).dblclick();
@@ -175,6 +170,22 @@ test("the picture of the day stays for the day, then a new picture goes first", 
     localStorage.setItem("jigsaw-daily", JSON.stringify({ ...last, day: last.day - 1, known: last.known.filter((k) => k !== id) }));
   }, PICTURE);
   await page.reload();
-  assert.equal(await daily(), `thumbs/${PICTURE}.jpg`);
+  assert.ok((await daily()).startsWith(`library/thumbs/${PICTURE}.jpg?v=`));
+  assert.deepEqual(problems, []);
+});
+
+test("without pictures there is an explanation, and they appear once the server has them", async (t) => {
+  const { page, server, problems, shot } = await visit(t, { library: () => undefined, shows: "#no-pictures" });
+  assert.equal(await page.locator("#daily, .grid .card, .chips").count(), 0);
+  await shot("no-pictures");
+  for (const tab of ["photos", "finished", "settings", "puzzles"]) { await page.click(`#tab-${tab}`); await page.waitForSelector(`#tab-${tab}[aria-current]`); }
+  await page.waitForSelector("#no-pictures");
+  server.state.library = libraryFile;
+  // Coming back to the app is enough, although the server was asked a moment ago.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForSelector(".grid .card");
+  await page.waitForSelector("#daily");
+  assert.equal(await page.locator("#no-pictures").count(), 0);
+  await start(page, PICTURE, 24);
   assert.deepEqual(problems, []);
 });

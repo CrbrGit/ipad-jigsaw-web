@@ -68,14 +68,16 @@ export async function puzzlesPage({ choose, resume }) {
   fill();
   const open = games.filter((g) => exists(g.picture, photos));
   return el("div", { class: "page" },
-    el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(thumbnail(daily.id)),
-      el("span", { class: "caption" }, el("small", {}, t("Puzzle of the Day")), el("b", {}, title(daily.id)), el("small", {}, date(Date.now(), { weekday: "long", day: "numeric", month: "long" })))),
+    daily ? el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(thumbnail(daily.id)),
+      el("span", { class: "caption" }, el("small", {}, t("Puzzle of the Day")), el("b", {}, title(daily.id)), el("small", {}, date(Date.now(), { weekday: "long", day: "numeric", month: "long" })))) : null,
     open.length ? [el("h2", {}, t("Continue")), el("div", { class: "strip" }, ...open.map((g) => card(g.picture, title(g.picture), photos, {
       progress: g.progress, "data-continue": g.picture, onclick: () => resume(g.picture),
     })))] : null,
+    !daily ? el("div", { class: "empty", id: "no-pictures" }, icon("photos"), el("h2", {}, t("No pictures yet")),
+      el("p", {}, t("The pictures come from this app's own server. Check the internet connection, then open the app again."))) : [
     choices(t("Puzzles"), chips.map(([id, name, symbol]) => [id, el("span", {}, icon(symbol), name), {}]), category, (id) => { category = id; fill(); }, "chips"),
     done.size ? toggle(t("Hide finished puzzles"), null, unfinishedOnly, (on) => { unfinishedOnly = on; fill(); }, { id: "unfinished" }) : null,
-    list);
+    list]);
 }
 
 export async function photosPage({ choose, show }) {

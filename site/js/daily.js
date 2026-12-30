@@ -20,10 +20,11 @@ function read() {
 }
 
 /**
- * The catalog entry of today's picture. The first call of a day chooses it, and `upcoming` then names those after it.
+ * The catalog entry of today's picture, or undefined while there are no pictures. The first call of a day chooses it, and `upcoming` then names those after it.
  * Pictures in `stored`, those on this device, are preferred, so that a missing connection does not matter.
  */
 export function dailyPicture(finished, stored = null) {
+  if (!catalog.length) return undefined;
   const last = current ?? read(), day = today(), pictures = catalog.map((p) => p.id);
   const fill = (choice) => dailyQueue(choice, { pictures, finished, seed: seed(), length: AHEAD });
   const queue = last ? fill(last) : [];

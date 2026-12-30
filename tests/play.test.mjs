@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dragTo, inTray, onBoard, painted, placeOf, saved, start, stored, visit } from "./browser.mjs";
+import { HALLSTATT, dragTo, inTray, onBoard, painted, placeOf, saved, start, stored, visit } from "./browser.mjs";
 
-const PICTURE = "hallstatt";
+const PICTURE = HALLSTATT;
 
 test("drag, scroll, sort, save and resume", async (t) => {
   const { page, problems, elsewhere, shot } = await visit(t);

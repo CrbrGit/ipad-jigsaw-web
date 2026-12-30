@@ -1,15 +1,14 @@
-// Finds pictures: part of the app, from the server's library (see library/), or the player's own. Own ones have ids starting with "my-".
+// Finds pictures: from the server's library (see library/), or the player's own. Own ones have ids starting with "my-".
 import { store } from "./store.js";
 import { date, language, t } from "./texts.js";
 
-const bundled = await fetch("data/catalog.json").then((r) => r.json());
 /** Everything to choose from. Changes when the library does. */
 export const catalog = [];
 /** Also the pictures no longer offered, but still needed for a puzzle or a result. They are marked `gone`. */
 export const known = new Map();
 function offer(library) {
   known.clear();
-  for (const p of [...library.map((p) => ({ ...p, library: true })), ...bundled]) known.set(p.id, p);
+  for (const p of library) known.set(p.id, p);
   catalog.length = 0;
   for (const p of known.values()) if (!p.gone) catalog.push(p);
 }
@@ -39,7 +38,7 @@ export async function refreshLibrary() {
     fresh = checked(await response.json());
   } catch { return false; }
   const ids = new Set(fresh.map((p) => p.id)), used = new Set([...await store.games(), ...await store.finished()].map((r) => r.picture));
-  const before = [...known.values()].filter((p) => p.library).map(({ library, ...p }) => p);
+  const before = [...known.values()];
   const list = [...fresh, ...before.filter((p) => !ids.has(p.id) && used.has(p.id)).map((p) => ({ ...p, gone: true }))];
   if (JSON.stringify(list) === JSON.stringify(before)) return false;
   offer(list);
@@ -51,8 +50,8 @@ try { offer(checked(await (await (await libraryStore()).match(LIST)).json())); }
 
 export const isOwn = (id) => id.startsWith("my-");
 export const exists = (id, photos) => known.has(id) || photos.some((p) => p.id === id);
-export const pictureUrl = ({ id, version, library }) => `${library ? "library/" : ""}pictures/${id}.jpg?v=${version}`;
-export const thumbUrl = ({ id, version, library }) => (library ? `library/thumbs/${id}.jpg?v=${version}` : `thumbs/${id}.jpg`);
+export const pictureUrl = ({ id, version }) => `library/pictures/${id}.jpg?v=${version}`;
+export const thumbUrl = ({ id, version }) => `library/thumbs/${id}.jpg?v=${version}`;
 export const title = (id) => (isOwn(id) ? t("My photo") : known.get(id)?.title[language] ?? known.get(id)?.title.en ?? t("Picture"));
 export const photoTitle = (photo) => date(photo.addedAt, { dateStyle: "medium" });
 

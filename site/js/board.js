@@ -33,10 +33,10 @@ export class Board {
     this.done = false;
     this.reserved = 0;
     this.abort = new AbortController();
-    for (const { id } of game.groups) game.keepInReach(id);
     this.#drawLockedLayer();
     this.#listen();
     this.resize();
+    if (pieces.stale) this.#restore(); else this.#check();
   }
 
   close() {
@@ -72,7 +72,17 @@ export class Board {
     if (firstTime || wasFitted) this.fit();
     else { this.#zoomAround(w / 2, h / 2, 1); this.#limitCamera(); }
     this.#limitScroll();
+    this.#arrange();
     this.redraw();
+  }
+
+  /** Loose pieces stay where the fitted view shows them, clear of the tray and the buttons, whatever the zoom is now. */
+  #arrange() {
+    if (this.done || this.testing || !this.width) return;
+    const { left, right, top, bottom } = this.area, zoom = this.fitZoom;
+    const x = (left + right - this.grid.width * zoom) / 2, y = (top + bottom - this.grid.height * zoom) / 2;
+    this.game.arrange({ left: (left - x) / zoom, right: (right - x) / zoom, top: (top - y) / zoom, bottom: (bottom - y) / zoom },
+      this.drag?.kind === "piece" ? this.drag.group : null);
   }
 
   fit() {
@@ -151,7 +161,7 @@ export class Board {
     }, { passive: false });
     // Safari's own page zoom would fight with ours.
     on(document, "gesturestart", (e) => e.preventDefault(), { passive: false });
-    on(document, "visibilitychange", () => { if (!document.hidden) this.redraw(); });
+    on(document, "visibilitychange", () => { if (!document.hidden) { this.#check(); this.#repaintLocked(); this.redraw(); } });
     // iPadOS may drop canvas contents under memory pressure.
     for (const sheets of [this.pieces.faces, this.pieces.shadows]) {
       for (const ctx of sheets.contexts) on(ctx.canvas, "contextrestored", () => this.#restore());
@@ -167,9 +177,12 @@ export class Board {
     await this.pieces.draw(() => {});
     this.restoring = false;
     if (this.closed) return;
-    this.#paintLocked(this.game.locked);
+    this.#repaintLocked();
     this.redraw();
   }
+
+  /** Draws the pieces again if any lost its image, in case the browser did not tell. */
+  #check() { if (!this.restoring && this.pieces.hasBlank()) this.#restore(); }
 
   #down(e) {
     if (this.done || this.testing) return;
@@ -272,7 +285,7 @@ export class Board {
       this.#changed();
     } else {
       const result = this.game.drop(id);
-      if (!result.joined && !result.locked.length) this.game.keepInReach(id);
+      if (!this.game.isComplete) this.#arrange();
       this.#settle(result);
     }
   }
@@ -335,6 +348,7 @@ export class Board {
   showHint() {
     const piece = this.done || this.testing || this.drag ? null : this.game.nextHint();
     if (piece === null) return;
+    this.#check();
     this.game.hintsUsed++;
     if (this.game.tray.some((entry) => entry.piece === piece)) {
       if (!this.grid.isEdge(piece)) this.edgesOnly = false;
@@ -413,6 +427,13 @@ export class Board {
     this.lockedLayer = Object.assign(document.createElement("canvas"), {
       width: Math.round(this.grid.width * this.pieces.scale), height: Math.round(this.grid.height * this.pieces.scale),
     });
+    this.#paintLocked(this.game.locked);
+  }
+
+  #repaintLocked() {
+    const ctx = this.lockedLayer.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     this.#paintLocked(this.game.locked);
   }
 
@@ -606,7 +627,7 @@ export class Board {
       this.fitted = fitted;
       this.testing = false;
       this.pointers.clear();
-      if (!this.closed) this.redraw();
+      if (!this.closed) { this.#arrange(); this.redraw(); }
     }
   }
 }

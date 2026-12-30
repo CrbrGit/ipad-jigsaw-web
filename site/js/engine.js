@@ -261,14 +261,46 @@ export class Game {
 
   shuffleTray(seed) { this.tray = new SeededRandom(seed).shuffled(this.tray); }
 
-  /** Pulls a group back when it lies further from the picture than the table shows zoomed out, so none gets lost. */
-  keepInReach(id) {
-    const group = this.group(id), { width, height } = this.grid;
+  /**
+   * Keeps every loose group findable: its middle inside `area` ({ left, top, right, bottom } in board units), larger groups
+   * below smaller ones. Groups that had to move do not end up exactly on others. The group `held` by a finger stays where it is.
+   */
+  arrange(area, held = null) {
+    const step = Math.min(this.grid.cellWidth, this.grid.cellHeight) / 2, taken = [], outside = [];
+    // Rounding must not make a group at the very edge move again and again.
+    const inside = (p) => p.x >= area.left - 1e-6 && p.x <= area.right + 1e-6 && p.y >= area.top - 1e-6 && p.y <= area.bottom + 1e-6;
+    for (const group of this.groups) {
+      if (group.id === held) continue;
+      const middle = this.#middle(group);
+      if (inside(middle)) taken.push(middle); else outside.push([group, middle]);
+    }
+    for (const [group, middle] of outside) {
+      const nearest = { x: Math.min(Math.max(middle.x, area.left), area.right), y: Math.min(Math.max(middle.y, area.top), area.bottom) };
+      const place = this.#freePlace(nearest, step, (p) => inside(p) && taken.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= step * 0.9));
+      group.offset = { x: group.offset.x + place.x - middle.x, y: group.offset.y + place.y - middle.y };
+      taken.push(place);
+    }
+    this.groups.sort((a, b) => b.pieces.length - a.pieces.length);
+  }
+
+  #middle(group) {
     const places = group.pieces.map((piece) => rotated(this.grid.home(piece), group.quarterTurns));
     const mean = (axis) => places.reduce((sum, p) => sum + p[axis], 0) / places.length + group.offset[axis];
-    const x = mean("x"), y = mean("y");
-    group.offset.x += Math.min(Math.max(x, -0.45 * width), 1.45 * width) - x;
-    group.offset.y += Math.min(Math.max(y, -0.45 * height), 1.45 * height) - y;
+    return { x: mean("x"), y: mean("y") };
+  }
+
+  /** The first free place in growing squares around `start`, or `start` itself on a very full table. */
+  #freePlace(start, step, isFree) {
+    for (let ring = 0; ring <= 12; ring++) {
+      for (let row = -ring; row <= ring; row++) {
+        for (let column = -ring; column <= ring; column++) {
+          if (Math.max(Math.abs(row), Math.abs(column)) !== ring) continue;
+          const place = { x: start.x + column * step, y: start.y + row * step };
+          if (isFree(place)) return place;
+        }
+      }
+    }
+    return start;
   }
 
   /** In its final place and, unless `anywhere`, held there by a corner or a locked neighbour. */

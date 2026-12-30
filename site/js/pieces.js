@@ -37,10 +37,23 @@ class Sheets {
     const [ctx, x, y] = this.#place(piece);
     ctx.save();
     ctx.beginPath(); ctx.rect(x, y, this.width, this.height); ctx.clip();
+    ctx.clearRect(x, y, this.width, this.height);
     ctx.translate(x + this.width / 2, y + this.height / 2);
     ctx.scale(this.scale, this.scale);
     body(ctx);
     ctx.restore();
+  }
+  /** Whether any piece has no image. Looks at the middle of each, all together, since reading pixels is slow. */
+  hasBlank(count) {
+    const probe = newCanvas(count, 1), ctx = probe.getContext("2d");
+    for (let piece = 0; piece < count; piece++) {
+      const [sheet, x, y] = this.#place(piece);
+      ctx.drawImage(sheet.canvas, x + Math.floor(this.width / 2), y + Math.floor(this.height / 2), 1, 1, piece, 0, 1, 1);
+    }
+    const { data } = ctx.getImageData(0, 0, count, 1);
+    probe.width = probe.height = 0;
+    for (let piece = 0; piece < count; piece++) if (data[piece * 4 + 3] < 100) return true;
+    return false;
   }
   /** iPadOS limits the memory of all canvases together, so it is given back at once. */
   release() { for (const { canvas } of this.contexts) canvas.width = canvas.height = 0; }
@@ -70,19 +83,28 @@ export class Pieces {
     this.scale = Math.min(picture.naturalWidth / this.grid.width, 2);
     this.faces = new Sheets(this.grid.pieceCount, width, height, this.scale);
     this.shadows = new Sheets(this.grid.pieceCount, width, height, this.scale / 2);
+    // iPadOS may take the contents of a sheet away and give it back empty, even while pieces are being drawn.
+    this.stale = false;
+    for (const { canvas } of [...this.faces.contexts, ...this.shadows.contexts]) canvas.addEventListener("contextrestored", () => { this.stale = true; });
   }
 
-  release() { this.faces.release(); this.shadows.release(); }
+  hasBlank() { return this.faces.hasBlank(this.grid.pieceCount) || this.shadows.hasBlank(this.grid.pieceCount); }
 
+  release() { this.released = true; this.faces.release(); this.shadows.release(); }
+
+  /** Starts over when a sheet comes back empty meanwhile; otherwise the pieces drawn before that would stay invisible. */
   async draw(onProgress) {
     const count = this.grid.pieceCount;
     let pause = performance.now();
+    this.stale = false;
     for (let i = 0; i < count; i++) {
       this.#drawFace(i);
       this.#drawShadow(i);
       if (performance.now() - pause > 40) {
         onProgress(i / count);
         await new Promise((resolve) => setTimeout(resolve));
+        if (this.released) return;
+        if (this.stale) { this.stale = false; i = -1; }
         pause = performance.now();
       }
     }

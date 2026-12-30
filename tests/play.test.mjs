@@ -263,3 +263,128 @@ test("never the same show twice in a row", async (t) => {
   assert.ok(seen.every((name, i) => name !== seen[i - 1]), seen.join());
   assert.deepEqual(problems, []);
 });
+
+/** Middle of each loose group on the screen, with the board fitted. */
+const loose = (page) => page.evaluate(async () => {
+  const { store } = await import("./js/store.js"), { PuzzleGrid, rotated } = await import("./js/engine.js");
+  const { grid: saved, groups } = (await store.games())[0].data, grid = new PuzzleGrid(saved);
+  const sides = document.getElementById("game").classList.contains("sides"), top = sides ? 10 : 66, bottom = innerHeight - 116 - 60;
+  const zoom = Math.min((innerWidth - (sides ? 144 : 24)) / grid.width, (bottom - top) / grid.height);
+  return groups.map((g) => {
+    const mean = (axis) => g.pieces.reduce((sum, p) => sum + rotated(grid.home(p), g.quarterTurns)[axis], 0) / g.pieces.length + g.offset[axis];
+    return { pieces: g.pieces, x: (innerWidth - grid.width * zoom) / 2 + mean("x") * zoom, y: top + (bottom - top - grid.height * zoom) / 2 + mean("y") * zoom };
+  });
+});
+const inView = (groups, width, height) => {
+  for (const g of groups) assert.ok(g.x >= 11 && g.x <= width - 11 && g.y >= 9 && g.y <= height - 116 - 59, JSON.stringify(g));
+};
+
+test("loose pieces stay in view after turning the screen, zooming out and dropping on the tray", async (t) => {
+  const { page, problems, shot } = await visit(t, { size: { width: 834, height: 1112 } });
+  await start(page, PICTURE, 100);
+  await dragTo(page, inTray(0, 1112), [300, 900]);
+  await dragTo(page, inTray(0, 1112), [300, 925]);
+  assert.equal((await saved(page)).groups.length, 2);
+  await page.setViewportSize({ width: 1112, height: 834 });
+  await page.waitForTimeout(300);
+  await dragTo(page, inTray(0), [600, 300]);
+  let groups = await loose(page);
+  assert.equal(groups.length, 3);
+  inView(groups, 1112, 834);
+  await shot("turned");
+
+  await page.mouse.move(556, 330);
+  await page.mouse.wheel(0, 2000);
+  await page.waitForTimeout(100);
+  await dragTo(page, inTray(0), [30, 100]);
+  groups = await loose(page);
+  assert.equal(groups.length, 4);
+  inView(groups, 1112, 834);
+  await page.click("#fit");
+
+  // Two joined pieces cannot go back into the tray, and must not end up behind it.
+  const { grid: { columns, rows }, trays: [tray], groups: out } = await saved(page), free = new Set(tray.map((e) => e.piece)), used = out.flatMap((g) => g.pieces);
+  const first = tray.map((e) => e.piece).find((p) => {
+    const c = p % columns, r = Math.floor(p / columns);
+    return c > 1 && c < columns - 3 && r > 1 && r < rows - 2 && free.has(p + 1) && ![p - 1, p + 2, p - columns, p + columns, p + 1 - columns, p + 1 + columns].some((n) => used.includes(n));
+  });
+  for (const piece of [first, first + 1]) {
+    // Brings the piece to the start of the tray by shuffling.
+    let index;
+    for (let i = 0; i < 200; i++) {
+      index = (await saved(page)).trays[0].findIndex((e) => e.piece === piece);
+      if (index < 10) break;
+      await page.click("#shuffle");
+    }
+    await dragTo(page, inTray(index), await placeOf(page, piece));
+  }
+  const pair = (await saved(page)).groups.find((g) => g.pieces.includes(first));
+  assert.equal(pair.pieces.length, 2);
+  await page.mouse.move(...await placeOf(page, first));
+  await page.mouse.down(); await page.mouse.move(556, 700, { steps: 5 }); await page.mouse.move(556, 800, { steps: 5 }); await page.mouse.up();
+  groups = await loose(page);
+  assert.equal(groups.find((g) => g.pieces.includes(first)).pieces.length, 2);
+  inView(groups, 1112, 834);
+  assert.deepEqual(problems, []);
+});
+
+for (const told of [true, false]) {
+  test(`no piece stays invisible when the browser drops what was drawn${told ? "" : " and does not tell"}`, async (t) => {
+    const { page, problems, shot } = await visit(t);
+    await page.evaluate(() => {
+      const canvases = window.canvases = [], create = document.createElement.bind(document);
+      document.createElement = (name, ...rest) => { const made = create(name, ...rest); if (name === "canvas") canvases.push(made); return made; };
+      // A lost canvas ignores drawing. Drawing is as slow as on an older iPad.
+      for (const name of ["drawImage", "fill", "stroke", "fillRect"]) {
+        const real = CanvasRenderingContext2D.prototype[name];
+        CanvasRenderingContext2D.prototype[name] = function (...args) {
+          if (window.slow && name === "stroke" && !this.canvas.isConnected) for (const from = performance.now(); performance.now() - from < 3;);
+          if (this.canvas.lost) return;
+          real.apply(this, args);
+        };
+      }
+    });
+    await start(page, PICTURE, 100);
+    const pieces = (await saved(page)).trays[0].length;
+    const result = await page.evaluate(async ([told, count]) => {
+      const all = window.canvases.filter((c) => c.width > 800), sheet = all[0], { store } = await import("./js/store.js"), { PuzzleGrid } = await import("./js/engine.js");
+      const grid = new PuzzleGrid((await store.games())[0].data.grid), margin = Math.max(grid.cellWidth, grid.cellHeight) * 0.4;
+      // Pieces are square with equal margins on the sheet: its columns follow from its size.
+      const ratio = (grid.cellWidth + 2 * margin) / (grid.cellHeight + 2 * margin);
+      let columns = 1;
+      for (let c = 1, best = Infinity; c <= count; c++) {
+        const error = Math.abs(sheet.width / c / (sheet.height / Math.ceil(count / c)) - ratio);
+        if (error < best) { best = error; columns = c; }
+      }
+      const width = sheet.width / columns, height = sheet.height / Math.ceil(count / columns);
+      // Copied together and read once: reading a large canvas is expensive.
+      const blank = () => {
+        const probe = new OffscreenCanvas(count, 1).getContext("2d");
+        for (let i = 0; i < count; i++) probe.drawImage(sheet, Math.floor((i % columns + 0.5) * width), Math.floor((Math.floor(i / columns) + 0.5) * height), 1, 1, i, 0, 1, 1);
+        const { data } = probe.getImageData(0, 0, count, 1);
+        return Array.from({ length: count }, (_, i) => i).filter((i) => data[i * 4 + 3] === 0);
+      };
+      const before = blank().length;
+      for (const c of all) {
+        c.lost = true;
+        const ctx = c.getContext("2d");
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, c.width, c.height); ctx.restore();
+      }
+      const lost = blank().length;
+      window.slow = true;
+      if (told) {
+        // The sheet with the pieces comes back last, when drawing has already begun.
+        for (const c of [...all.slice(1), sheet]) setTimeout(() => { c.lost = false; c.dispatchEvent(new Event("contextrestored")); });
+      } else {
+        for (const c of all) c.lost = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      window.slow = false;
+      return { before, lost, after: blank() };
+    }, [told, pieces]);
+    assert.deepEqual(result, { before: 0, lost: pieces, after: [] });
+    await shot(`restored-${told}`);
+    assert.deepEqual(problems, []);
+  });
+}

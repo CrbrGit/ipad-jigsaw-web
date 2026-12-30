@@ -340,16 +340,25 @@ export class Game {
   }
 }
 
-/** The picture of the day, chosen on the device: every picture comes up once before any repeats. */
 export const Daily = {
   /** Days since 1 January 2001. */
   dayNumber(year, month, day) {
     const y = month <= 2 ? year - 1 : year, m = month <= 2 ? month + 9 : month - 3, whole = Math.floor;
     return 365 * y + whole(y / 4) - whole(y / 100) + whole(y / 400) + whole((153 * m + 2) / 5) + day - 1 - 730791;
   },
-  index(day, count) {
-    const safe = Math.max(0, day);
-    return new SeededRandom(Math.floor(safe / count)).shuffled(Array.from({ length: count }, (_, i) => i))[safe % count];
-  },
   seed: (day) => (Math.max(0, day) ^ 0xDA110000) >>> 0,
 };
+
+/**
+ * The picture of the day, chosen and remembered on the device, so that new pictures change nothing already decided.
+ * Gives the choice for `day`: `last` itself while it still holds, otherwise a new one. New pictures come first, then
+ * those never shown, then those never shown but finished, then the one shown longest ago.
+ */
+export function nextDaily(last, { day, pictures, finished, seed }) {
+  if (last && last.day === day && pictures.includes(last.picture)) return last;
+  const known = last?.known ?? [...pictures], shown = last?.shown ?? {};
+  const waiting = pictures.filter((id) => !(id in shown));
+  const group = [waiting.filter((id) => !known.includes(id)), waiting.filter((id) => !finished.includes(id)), waiting].find((g) => g.length);
+  const picture = group ? group[new SeededRandom(seed).below(group.length)] : pictures.reduce((a, b) => (shown[b] < shown[a] ? b : a));
+  return { day, picture, shown: { ...shown, [picture]: day }, known };
+}

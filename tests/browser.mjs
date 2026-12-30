@@ -83,16 +83,21 @@ export async function dragTo(page, from, to) {
   await page.mouse.up();
 }
 
-/** Waits until the board shows pieces, judged by the pixels themselves. */
-export const painted = async (page) => (await page.waitForFunction(() => {
-  const result = [".table", ".tray"].map((name) => {
-    const canvas = document.querySelector(name), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), seen = new Set();
-    for (let i = 0; i < data.length; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
-    return seen.size;
-  });
-  // An empty table has fewer than ten colours; one small piece has over a hundred.
-  return result[0] > 60 && result[1] > 200 && result;
-}, null, { polling: 250 })).jsonValue();
+/** Waits until table and tray show pieces, judged by the pixels themselves. Put several pieces on the table first: a single one may be plain. */
+export async function painted(page) {
+  let colours;
+  for (let i = 0; i < 40; i++) {
+    colours = await page.evaluate(() => [".table", ".tray"].map((name) => {
+      const canvas = document.querySelector(name), { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height), seen = new Set();
+      for (let i = 0; i < data.length; i += 4 * 97) seen.add(data[i] << 16 | data[i + 1] << 8 | data[i + 2]);
+      return seen.size;
+    }));
+    // An empty table has fewer than ten colours.
+    if (colours[0] > 60 && colours[1] > 200) return colours;
+    await page.waitForTimeout(250);
+  }
+  throw new Error(`Hardly anything drawn, colours in table and tray: ${colours}`);
+}
 /** Whether every picture in view is loaded. */
 export const picturesShown = (page) => page.waitForFunction(() => {
   const inView = [...document.querySelectorAll("main img")].filter((i) => { const r = i.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });

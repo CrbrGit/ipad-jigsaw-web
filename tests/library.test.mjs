@@ -159,3 +159,19 @@ test("an unknown language gets English, and nothing causes errors", async (t) =>
   assert.deepEqual(problems, []);
   assert.deepEqual(elsewhere, []);
 });
+
+test("the picture of the day stays for the day, then a new picture goes first", async (t) => {
+  const { page, problems } = await visit(t);
+  const daily = () => page.waitForSelector("#daily img").then((img) => img.getAttribute("src"));
+  const first = await daily();
+  for (let i = 0; i < 3; i++) { await page.reload(); assert.equal(await daily(), first); }
+  // As if it were tomorrow, and one picture had been added since the first launch.
+  await page.evaluate((id) => {
+    const last = JSON.parse(localStorage.getItem("jigsaw-daily"));
+    delete last.shown[id];
+    localStorage.setItem("jigsaw-daily", JSON.stringify({ ...last, day: last.day - 1, known: last.known.filter((k) => k !== id) }));
+  }, PICTURE);
+  await page.reload();
+  assert.equal(await daily(), `thumbs/${PICTURE}.jpg`);
+  assert.deepEqual(problems, []);
+});

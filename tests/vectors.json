@@ -6321,36 +6321,362 @@
   ],
   "daily" : [
     {
-      "count" : 60,
       "day" : 1,
       "dayNumber" : 0,
-      "index" : 28,
       "month" : 1,
+      "seed" : 3658547200,
       "year" : 2001
     },
     {
-      "count" : 60,
       "day" : 29,
       "dayNumber" : 9493,
-      "index" : 4,
       "month" : 12,
+      "seed" : 3658556693,
       "year" : 2026
     },
     {
-      "count" : 60,
       "day" : 29,
       "dayNumber" : 9920,
-      "index" : 54,
       "month" : 2,
+      "seed" : 3658557120,
       "year" : 2028
     },
     {
-      "count" : 60,
       "day" : 1,
       "dayNumber" : 9921,
-      "index" : 15,
       "month" : 3,
+      "seed" : 3658557121,
       "year" : 2028
+    }
+  ],
+  "dailyChoices" : [
+    {
+      "day" : 9000,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p3",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "seed" : 1000
+    },
+    {
+      "day" : 9001,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p2",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "seed" : 1001
+    },
+    {
+      "day" : 9002,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p7",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "seed" : 1002
+    },
+    {
+      "day" : 9003,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p4",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7"
+      ],
+      "seed" : 1003
+    },
+    {
+      "day" : 9004,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p8",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1004
+    },
+    {
+      "day" : 9005,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p9",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1005
+    },
+    {
+      "day" : 9006,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p5",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1006
+    },
+    {
+      "day" : 9007,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p0",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1007
+    },
+    {
+      "day" : 9008,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p6",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1008
+    },
+    {
+      "day" : 9009,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p1",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1009
+    },
+    {
+      "day" : 9010,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p3",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1010
+    },
+    {
+      "day" : 9011,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p2",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1011
+    },
+    {
+      "day" : 9012,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p7",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1012
+    },
+    {
+      "day" : 9013,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p4",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1013
+    },
+    {
+      "day" : 9014,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p8",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1014
+    },
+    {
+      "day" : 9015,
+      "finished" : [
+        "p1",
+        "p6"
+      ],
+      "picture" : "p9",
+      "pictures" : [
+        "p0",
+        "p1",
+        "p2",
+        "p3",
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p8",
+        "p9"
+      ],
+      "seed" : 1015
     }
   ],
   "grids" : [

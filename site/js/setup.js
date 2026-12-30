@@ -1,4 +1,5 @@
 import { cutOutlines, Daily, Game, PuzzleGrid } from "./engine.js";
+import { today } from "./daily.js";
 import { decode, pictureFile, title } from "./pictures.js";
 import { change, settings, SIZES } from "./settings.js";
 import { store } from "./store.js";
@@ -7,8 +8,6 @@ import { button, choices, confirmed, el, icon, inform, sheet, toggle } from "./u
 
 // For the automated tests: starts with all but three pieces placed.
 const nearlyDone = new URLSearchParams(location.search).has("nearly-done");
-
-export function today(now = new Date()) { return Daily.dayNumber(now.getFullYear(), now.getMonth() + 1, now.getDate()); }
 
 /** Lets the player choose the difficulty, with the cut drawn over the picture. Gives a game to play, or undefined. */
 export async function setup(id, daily) {
@@ -44,7 +43,7 @@ export async function setup(id, daily) {
   };
   const create = () => {
     const game = Game.create({ picture: id, grid: grid(), style: settings.cutStyle, seed, rotates: settings.rotates });
-    if (nearlyDone) for (const { piece } of game.trays[0].slice(3)) game.placeAtHome(piece);
+    if (nearlyDone) for (const { piece } of game.tray.slice(3)) game.placeAtHome(piece);
     return game;
   };
   draw();

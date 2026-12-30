@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cutOutlines, Daily, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
+import { cutOutlines, Daily, nextDaily, Game, PuzzleGrid, SeededRandom } from "../site/js/engine.js";
 import { language, webTexts } from "../site/js/texts.js";
 import appTexts from "../site/js/app-texts.js";
 
@@ -101,16 +101,20 @@ test("four turns come back exactly", () => {
   for (let i = 0; i < 4; i++) game.rotate(id, { x: 130, y: 170 });
   close(game.group(id), before);
 });
-test("the picture of the day visits all before repeating", () => {
-  const day = Daily.dayNumber(2026, 12, 30);
-  assert.equal(day, Math.round((Date.UTC(2026, 11, 30) - Date.UTC(2001, 0, 1)) / 86400000));
-  const start = Math.ceil(day / 67) * 67;
-  assert.equal(new Set(Array.from({ length: 67 }, (_, i) => Daily.index(start + i, 67))).size, 67);
-  for (const v of vectors.daily) {
-    assert.equal(Daily.dayNumber(v.year, v.month, v.day), v.dayNumber);
-    assert.equal(Daily.index(v.dayNumber, v.count), v.index);
-    if (v.seed !== undefined) assert.equal(Daily.seed(v.dayNumber), v.seed);
-  }
+test("day numbers and the picture of the day", () => {
+  assert.equal(Daily.dayNumber(2026, 12, 30), Math.round((Date.UTC(2026, 11, 30) - Date.UTC(2001, 0, 1)) / 86400000));
+  for (const v of vectors.daily) assert.deepEqual([Daily.dayNumber(v.year, v.month, v.day), Daily.seed(v.dayNumber)], [v.dayNumber, v.seed]);
+  let last = null;
+  const picks = vectors.dailyChoices.map((v) => {
+    last = nextDaily(last, v);
+    assert.equal(last.picture, v.picture);
+    // An addition during the day changes nothing.
+    assert.equal(nextDaily(last, { ...v, pictures: ["another", ...v.pictures] }), last);
+    return last.picture;
+  });
+  assert.deepEqual(new Set(picks.slice(4, 6)), new Set(["p8", "p9"]), "new ones first");
+  assert.deepEqual(new Set(picks.slice(8, 10)), new Set(["p1", "p6"]), "finished ones last");
+  assert.deepEqual(picks.slice(10), picks.slice(0, 6), "then the ones shown longest ago");
 });
 test("texts are complete in both languages", () => {
   assert.ok(["en", "fr"].includes(language));

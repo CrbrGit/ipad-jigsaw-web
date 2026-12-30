@@ -1,12 +1,11 @@
 // The four pages of the app. Each returns its content, freshly read from the store.
 import { createBackup, photoRecord, readBackup } from "./backup.js";
 import { chooseCrop } from "./crop.js";
-import { Daily } from "./engine.js";
+import { dailyPicture } from "./daily.js";
 import { offline, runningVersion } from "./offline.js";
 import { catalog, decode, exists, forget, photoTitle, pictureFile, thumbnail, title } from "./pictures.js";
 import { asFile, figure, tableChoice } from "./play.js";
 import { change, settings } from "./settings.js";
-import { today } from "./setup.js";
 import { store } from "./store.js";
 import { clock, date, k, language, percent, t } from "./texts.js";
 import { button, choices, confirmed, el, icon, iconButton, inform, sheet, shareFile, toggle } from "./ui.js";
@@ -28,7 +27,7 @@ function card(id, name, photos, { progress, done, extra, ...properties }) {
 export async function puzzlesPage({ choose, resume }) {
   const [games, finished, photos] = await Promise.all([store.games(), store.finished(), store.photos()]);
   const progress = new Map(games.map((g) => [g.picture, g.progress])), done = new Set(finished.map((f) => f.picture));
-  const daily = catalog[Daily.index(today(), catalog.length)];
+  const daily = dailyPicture([...done]);
   const grid = el("div", { class: "grid" });
   const fill = () => grid.replaceChildren(...catalog.filter((p) => category === "all" || p.category === category)
     .map((p) => card(p.id, title(p.id), photos, { progress: progress.get(p.id), done: done.has(p.id), onclick: () => choose(p.id), "data-picture": p.id })));

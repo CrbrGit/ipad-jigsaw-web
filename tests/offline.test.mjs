@@ -12,7 +12,7 @@ test("everything works with the server switched off, in French and upright", asy
   await shot("settings-fr");
   await page.click("#tab-puzzles");
   await start(page, PICTURE, 100);
-  await dragTo(page, inTray(0, 1112), [400, 400]);
+  for (const x of [150, 300, 450, 600, 700]) await dragTo(page, inTray(0, 1112), [x, 400]);
   const before = await saved(page);
   await server.stop();
   await assert.rejects(fetch(server.url));
@@ -32,7 +32,7 @@ test("everything works with the server switched off, in French and upright", asy
   await shot("setup-fr");
   await page.click("#start");
   await onBoard(page);
-  await dragTo(page, inTray(0, 1112), [500, 600]);
+  for (const x of [150, 300, 450, 600, 700]) await dragTo(page, inTray(0, 1112), [x, 600]);
   await painted(page);
   assert.equal((await saved(page)).picture, OTHER);
   await page.click("#back");

@@ -30,7 +30,7 @@ test("grids", () => {
 test("cuts", () => { for (const c of vectors.cuts) close(cutOutlines(new PuzzleGrid(c.grid), c.style, c.seed), c.outlines); });
 test("new games", () => {
   for (const { grid, seed, rotates, tray } of vectors.newGames) {
-    close(Game.create({ picture: "sample", grid: new PuzzleGrid(grid), seed, rotates }).trays[0], tray);
+    close(Game.create({ picture: "sample", grid: new PuzzleGrid(grid), seed, rotates }).tray, tray);
   }
 });
 
@@ -40,7 +40,7 @@ test("every size can be solved and saved on the way", () => {
   for (const count of [100, 500]) {
     let game = newGame(count);
     const near = game.snapDistance * 0.6;
-    for (const { piece } of [...game.trays[0]]) {
+    for (const { piece } of [...game.tray]) {
       const home = game.grid.home(piece);
       game.drop(game.takeFromTray(piece, { x: home.x + near, y: home.y - near }));
       if (piece % 40 === 0) {
@@ -60,11 +60,11 @@ test("neighbours join away from the frame and strangers do not", () => {
   const second = game.takeFromTray(1, { x: b.x + far + 2, y: b.y });
   assert.equal(game.drop(second).joined, true);
   assert.equal(game.groups.length, 1);
-  assert.equal(game.returnToTray(second, 0), false, "joined pieces stay on the table");
+  assert.equal(game.returnToTray(second), false, "joined pieces stay on the table");
   const stranger = game.takeFromTray(50, { x: game.grid.home(50).x + far, y: game.grid.home(50).y });
   assert.equal(game.drop(stranger).joined, false);
-  assert.equal(game.returnToTray(stranger, 0, 0), true);
-  assert.equal(game.trays[0][0].piece, 50);
+  assert.equal(game.returnToTray(stranger, 0), true);
+  assert.equal(game.tray[0].piece, 50);
 });
 test("damaged saves are refused", () => {
   const save = JSON.parse(JSON.stringify(newGame()));
@@ -133,4 +133,9 @@ test("pieces far away come back in reach, others stay", () => {
   game.keepInReach(near);
   close(place(far), { x: 1.45 * width, y: -0.45 * height });
   close(place(near), { x: 10, y: 10 });
+});
+test("pieces from former sorting trays come back", () => {
+  const save = JSON.parse(JSON.stringify(newGame())), [all] = save.trays, count = all.length;
+  save.trays = [all.slice(5), all.slice(0, 2), [], all.slice(2, 5)];
+  assert.equal(new Game(save).tray.length, count);
 });

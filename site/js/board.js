@@ -3,7 +3,7 @@ import { rotated } from "./engine.js";
 
 export const TRAY_HEIGHT = 116;
 const TRAY_STEP = 88, TRAY_PIECE = 62, GAP = 14, SLOP = 8, HINT_TIME = 5000, REVEAL_TIME = 900;
-/** Space for the row of tray buttons. */
+/** Space for the row of buttons above the tray. */
 export const BUTTONS = 60;
 
 const scratch = document.createElement("canvas").getContext("2d");
@@ -11,13 +11,12 @@ const scratch = document.createElement("canvas").getContext("2d");
 export class Board {
   /**
    * `onChange` runs after every move, `onSnap` when pieces connect, `onComplete` at the last piece and `onDone` after
-   * the picture was revealed. `freeArea(width, height)` gives what the controls leave for the picture. `trayAt(x, y)` tells which tray button is at a point, `onHover` which one to highlight.
+   * the picture was revealed. `freeArea(width, height)` gives what the controls leave for the picture.
    */
-  constructor(root, { game, pieces, table, ghost, freeArea, onChange, onSnap, onComplete, onDone, onHover, trayAt }) {
-    Object.assign(this, { root, game, pieces, freeArea, onChange, onSnap, onComplete, onDone, onHover, trayAt });
+  constructor(root, { game, pieces, table, ghost, freeArea, onChange, onSnap, onComplete, onDone }) {
+    Object.assign(this, { root, game, pieces, freeArea, onChange, onSnap, onComplete, onDone });
     this.tableColour = table;
     this.ghost = ghost;
-    this.selectedTray = 0;
     this.grid = game.grid;
     this.table = root.querySelector(".table").getContext("2d", { alpha: false });
     this.tray = root.querySelector(".tray").getContext("2d", { alpha: false });
@@ -107,15 +106,14 @@ export class Board {
   // Tray
 
   get trayPieces() {
-    const all = this.game.trays[this.selectedTray];
+    const all = this.game.tray;
     return this.edgesOnly ? all.filter((t) => this.grid.isEdge(t.piece)) : all;
   }
 
   #resetTray() { this.scroll = 0; this.speed = 0; this.dirty.tray = true; this.#schedule(); }
   setEdgesOnly(on) { this.edgesOnly = on; this.#resetTray(); }
-  selectTray(tray) { this.selectedTray = tray; this.#resetTray(); }
   shuffleTray() {
-    this.game.shuffleTray(this.selectedTray, crypto.getRandomValues(new Uint32Array(1))[0]);
+    this.game.shuffleTray(crypto.getRandomValues(new Uint32Array(1))[0]);
     this.#resetTray();
     this.onChange();
   }
@@ -211,12 +209,13 @@ export class Board {
     } else if (drag.id === e.pointerId && drag.kind === "piece") {
       if (drag.from && Math.hypot(x - drag.from.x, y - drag.from.y) > SLOP) drag.from = null;
       this.game.move(drag.group, dx / this.camera.zoom, dy / this.camera.zoom);
-      this.#hover(this.game.group(drag.group).pieces.length === 1 ? this.trayAt(x, y) : null);
       this.dirty.lifted = true;
       this.#schedule();
     } else if (drag.id === e.pointerId && drag.kind === "tray") {
       const up = drag.y - y, along = Math.abs(x - drag.x);
-      if (!drag.scrolling && drag.piece !== undefined && up > SLOP && up > along) {
+      // A finger that leaves the tray upwards takes the piece along, however far to the side it went.
+      if (drag.piece !== undefined && (y < this.trayTop || (!drag.scrolling && up > SLOP && up > along))) {
+        this.speed = 0;
         const id = this.game.takeFromTray(drag.piece, this.toBoard(x, y));
         this.dirty.tray = true;
         this.#limitScroll();
@@ -243,7 +242,6 @@ export class Board {
       this.drag = null;
       // A short tap turns a piece around the finger.
       if (drag.from && e.type === "pointerup" && e.timeStamp - drag.time < 400) this.game.rotate(drag.group, this.toBoard(at.x, at.y));
-      this.#hover(null);
       this.#drop(drag.group, at);
     } else if (drag.kind === "tray" && drag.id === e.pointerId) {
       if (!drag.scrolling || e.timeStamp - drag.time > 80) this.speed = 0;
@@ -259,22 +257,11 @@ export class Board {
     }
   }
 
-  #hover(tray) {
-    if (tray === this.hovered) return;
-    this.hovered = tray;
-    this.onHover(tray);
-  }
-
   #drop(id, at) {
-    const group = this.game.group(id), single = group.pieces.length === 1, button = single ? this.trayAt(at.x, at.y) : null;
-    if (button !== null) {
-      this.game.returnToTray(id, button);
-      this.dirty.tray = true;
-      this.#changed();
-    } else if (single && at.y >= this.trayTop) {
+    if (at.y >= this.trayTop && this.game.group(id).pieces.length === 1) {
       const next = this.trayPieces[Math.max(0, Math.round((at.x + this.scroll - GAP) / TRAY_STEP))]?.piece;
-      const index = next === undefined ? Infinity : this.game.trays[this.selectedTray].findIndex((t) => t.piece === next);
-      this.game.returnToTray(id, this.selectedTray, index);
+      const index = next === undefined ? Infinity : this.game.tray.findIndex((t) => t.piece === next);
+      this.game.returnToTray(id, index);
       this.dirty.tray = true;
       this.#changed();
     } else {
@@ -322,9 +309,7 @@ export class Board {
     const piece = this.done || this.testing || this.drag ? null : this.game.nextHint();
     if (piece === null) return;
     this.game.hintsUsed++;
-    const tray = this.game.trays.findIndex((t) => t.some((entry) => entry.piece === piece));
-    if (tray >= 0) {
-      this.selectedTray = tray;
+    if (this.game.tray.some((entry) => entry.piece === piece)) {
       if (!this.grid.isEdge(piece)) this.edgesOnly = false;
       this.scroll = GAP + (this.trayPieces.findIndex((t) => t.piece === piece) + 0.5) * TRAY_STEP - this.width / 2;
       this.speed = 0;
@@ -545,7 +530,7 @@ export class Board {
   async measure(seconds = 6) {
     const kept = this.game, camera = { ...this.camera }, fitted = this.fitted;
     const scattered = Object.assign(Object.create(Object.getPrototypeOf(kept)), {
-      grid: this.grid, locked: new Set(), trays: [[], [], [], []],
+      grid: this.grid, locked: new Set(), tray: [],
       groups: Array.from({ length: this.grid.pieceCount }, (_, i) => ({
         id: i, pieces: [i], quarterTurns: 0,
         offset: { x: Math.sin(i * 12.9898) * this.grid.width * 0.3, y: Math.sin(i * 78.233) * this.grid.height * 0.3 },

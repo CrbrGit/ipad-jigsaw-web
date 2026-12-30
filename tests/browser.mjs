@@ -63,7 +63,7 @@ export async function start(page, picture, count, { rotates = false } = {}) {
   await page.click("#start");
   await onBoard(page);
 }
-export const onBoard = (page) => page.waitForSelector("#tray-0", { state: "visible" }).then(() => page.waitForSelector(".busy", { state: "hidden" }));
+export const onBoard = (page) => page.waitForSelector("#piece-count", { state: "visible" }).then(() => page.waitForSelector(".busy", { state: "hidden" }));
 
 /** Where a piece belongs on the fitted board. */
 export const placeOf = (page, piece) => page.evaluate(async (wanted) => {

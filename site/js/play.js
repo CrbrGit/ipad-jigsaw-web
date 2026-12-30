@@ -73,22 +73,15 @@ function table(game, pieces, picture, busy, resolve) {
   const save = () => { if (!game.isComplete) stored(store.save(game)); };
   const exit = () => { clearInterval(ticking); abort.abort(); board.close(); resolve(); };
 
-  const trays = game.trays.map((_, i) => el("button", {
-    type: "button", id: `tray-${i}`, "aria-label": i ? t("Sorting tray %lld", i) : t("Main tray"), onclick: () => { board.selectTray(i); update(); },
-  }, el("span", { class: "words" }, i ? t("Tray %lld", i) : t("Pieces")), el("b", {})));
+  const count = el("span", { class: "count", id: "piece-count" });
   const edges = el("button", { type: "button", id: "edges", onclick: () => { board.setEdgesOnly(!board.edgesOnly); update(); } }, icon("edges"), el("span", { class: "words" }, t("Edges Only")));
   const showPicture = iconButton("photos", t("Show Picture"), () => {
     if (reference) { reference.remove(); reference = null; } else { reference = referencePicture(picture, () => { reference = null; update(); }); root.append(reference); }
     update();
   }, { id: "show-picture" });
   const update = () => {
-    trays.forEach((tray, i) => {
-      tray.lastChild.textContent = String(game.trays[i].length);
-      tray.setAttribute("aria-pressed", String(board.selectedTray === i));
-    });
-    const chosen = board.selectedTray;
-    note.textContent = board.trayPieces.length ? "" : game.trays[chosen].length ? t("No edge pieces left here.")
-      : chosen ? t("Drag pieces onto the “Tray %lld” button to sort them, for example all the sky.", chosen) : t("No pieces left here.");
+    count.textContent = t("%lld pieces", game.tray.length);
+    note.textContent = board.trayPieces.length ? "" : game.tray.length ? t("No edge pieces left here.") : t("No pieces left here.");
     edges.setAttribute("aria-pressed", String(board.edgesOnly));
     showPicture.setAttribute("aria-pressed", String(Boolean(reference)));
     surface.setAttribute("aria-label", `${t("Puzzle table")}, ${percent(game.progress)}`);
@@ -116,7 +109,7 @@ function table(game, pieces, picture, busy, resolve) {
     root.classList.toggle("sides", sides);
     return sides ? beside : above;
   };
-  const trayBar = el("div", { class: "tray-bar" }, ...trays, el("span", { class: "space" }), edges,
+  const trayBar = el("div", { class: "tray-bar" }, count, el("span", { class: "space" }), edges,
     el("button", { type: "button", id: "shuffle", "aria-label": t("Shuffle Tray"), onclick: () => board.shuffleTray() }, icon("shuffle"), el("span", { class: "words" }, t("Shuffle"))));
   trayBar.style.bottom = `calc(${TRAY_HEIGHT + 8}px + env(safe-area-inset-bottom))`;
   root.replaceChildren(el("div", { class: "board" }, el("canvas", { class: "table" }), el("canvas", { class: "tray" }), surface), note, bar, trayBar, busy);
@@ -125,11 +118,6 @@ function table(game, pieces, picture, busy, resolve) {
     game, pieces, table: TABLES[settings.table][1], ghost: settings.ghost, freeArea,
     onChange: () => { save(); update(); },
     onSnap: () => play("snap"),
-    onHover: (tray) => trays.forEach((element, i) => element.classList.toggle("target", i === tray)),
-    trayAt: (x, y) => {
-      const i = trays.findIndex((tray) => { const r = tray.getBoundingClientRect(); return x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6; });
-      return i < 0 ? null : i;
-    },
     onComplete: () => {
       // Kept at once: closing the app during the celebration loses nothing.
       result = stored(store.finish(game));

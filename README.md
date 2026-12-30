@@ -1,6 +1,6 @@
 # Jigsaw for the web
 
-The iPad jigsaw as a web app, playable offline from the Home Screen: 67 pictures, own photos, 12 to 500 pieces, sorting trays, rotation, hints, gallery of finished puzzles, statistics, backup file. English and French.
+The iPad jigsaw as a web app, playable offline from the Home Screen: 67 pictures, own photos, 12 to 500 pieces, rotation, hints, gallery of finished puzzles, statistics, backup file. English and French.
 
 No server code, no build step, no libraries, no connection to any other server.
 

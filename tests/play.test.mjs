@@ -20,22 +20,14 @@ test("drag, scroll, sort, save and resume", async (t) => {
   // Sideways in the tray scrolls and takes nothing out.
   await page.mouse.move(900, 780); await page.mouse.down(); await page.mouse.move(300, 775, { steps: 10 }); await page.mouse.up();
   assert.equal((await saved(page)).trays[0].length, count - 2);
-  // Back into the tray, and onto the button of another one.
+  // Back into the tray.
   await dragTo(page, [400, 300], [500, 785]);
   assert.equal((await saved(page)).trays[0].length, count - 1);
-  const box = await page.locator("#tray-2").boundingBox();
-  await dragTo(page, [700, 400], [box.x + box.width / 2, box.y + box.height / 2]);
-  assert.equal((await saved(page)).trays[2].length, 1);
-  await page.click("#tray-3");
-  assert.match(await page.textContent("#tray-note"), /“Tray 3”/);
-  await shot("empty-tray");
-  await page.click("#tray-2");
-  assert.equal(await page.textContent("#tray-note"), "");
-  assert.equal(await page.getAttribute("#tray-2", "aria-pressed"), "true");
-  await dragTo(page, inTray(0), [300, 300]);
+  assert.equal(await page.textContent("#piece-count"), `${count - 1} pieces`);
+  // Almost sideways out of the tray: first scrolls, then still takes the piece.
+  await page.mouse.move(900, 790); await page.mouse.down(); await page.mouse.move(300, 640, { steps: 20 }); await page.mouse.up();
   game = await saved(page);
-  assert.deepEqual([game.trays[2].length, game.groups.length], [0, 1]);
-  await page.click("#tray-0");
+  assert.equal(game.trays[0].length, count - 2);
   const order = JSON.stringify(game.trays[0]);
   await page.click("#shuffle");
   assert.notEqual(JSON.stringify((await saved(page)).trays[0]), order);
@@ -101,6 +93,8 @@ test("a rotated puzzle from the first to the last piece, only connected pieces l
 test("hints show and place", async (t) => {
   const { page, problems, shot } = await visit(t, { query: "?nearly-done" });
   await start(page, PICTURE, 100);
+  await page.click("#edges");
+  if (!(await page.textContent("#tray-note"))) await page.click("#edges");
   await page.click("#hint");
   await page.click("#hint-show");
   await page.waitForTimeout(300);

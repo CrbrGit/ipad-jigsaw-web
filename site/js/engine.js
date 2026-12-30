@@ -170,17 +170,17 @@ export function cutOutlines(grid, style, seed) {
   return outlines;
 }
 
-const TRAYS = 4, SNAP = 0.24, VERSION = 2;
+const SNAP = 0.24, VERSION = 2;
 
 /** All rules and state of one puzzle. `toJSON` is the save format shared with the iPad app. */
 export class Game {
   static create({ picture, grid, style = "classic", seed, rotates = false }) {
     const random = new SeededRandom((seed ^ 0x5A5A5A5A) >>> 0);
     const order = random.shuffled(Array.from({ length: grid.pieceCount }, (_, i) => i));
-    const main = order.map((piece) => ({ piece, quarterTurns: rotates ? random.below(4) : 0 }));
+    const tray = order.map((piece) => ({ piece, quarterTurns: rotates ? random.below(4) : 0 }));
     return new Game({
       version: VERSION, picture, grid, style, seed, rotates, locked: [], groups: [],
-      trays: [main, ...Array.from({ length: TRAYS - 1 }, () => [])],
+      trays: [tray],
       hintsUsed: 0, moves: 0, elapsedSeconds: 0, nextGroupID: 0,
     });
   }
@@ -190,15 +190,21 @@ export class Game {
     Object.assign(this, structuredClone({ ...save, grid: { ...save.grid } }));
     this.grid = new PuzzleGrid(save.grid);
     this.locked = new Set(save.locked);
-    const all = [...this.locked, ...this.groups.flatMap((g) => g.pieces), ...this.trays.flat().map((t) => t.piece)];
+    // A list of lists, because there once were several trays. Their pieces all come together.
+    this.tray = this.trays.flat();
+    delete this.trays;
+    const all = [...this.locked, ...this.groups.flatMap((g) => g.pieces), ...this.tray.map((t) => t.piece)];
     all.sort((a, b) => a - b);
-    if (this.version !== VERSION || this.trays.length !== TRAYS || all.length !== this.grid.pieceCount || all.some((p, i) => p !== i)
+    if (this.version !== VERSION || all.length !== this.grid.pieceCount || all.some((p, i) => p !== i)
       || !this.groups.every((g) => Number.isFinite(g.offset?.x) && Number.isFinite(g.offset?.y) && [0, 1, 2, 3].includes(g.quarterTurns))) {
       throw new Error("Unusable save");
     }
   }
 
-  toJSON() { return { ...this, grid: this.grid.toJSON(), locked: [...this.locked].sort((a, b) => a - b) }; }
+  toJSON() {
+    const { tray, ...rest } = this;
+    return { ...rest, trays: [tray], grid: this.grid.toJSON(), locked: [...this.locked].sort((a, b) => a - b) };
+  }
 
   get snapDistance() { return Math.min(this.grid.cellWidth, this.grid.cellHeight) * SNAP; }
   get isComplete() {
@@ -211,24 +217,21 @@ export class Game {
   group(id) { return this.groups.find((g) => g.id === id); }
 
   takeFromTray(piece, position) {
-    for (const tray of this.trays) {
-      const i = tray.findIndex((t) => t.piece === piece);
-      if (i < 0) continue;
-      const [{ quarterTurns }] = tray.splice(i, 1);
-      const home = rotated(this.grid.home(piece), quarterTurns);
-      const id = this.nextGroupID++;
-      this.groups.push({ id, pieces: [piece], offset: { x: position.x - home.x, y: position.y - home.y }, quarterTurns });
-      return id;
-    }
-    return null;
+    const i = this.tray.findIndex((t) => t.piece === piece);
+    if (i < 0) return null;
+    const [{ quarterTurns }] = this.tray.splice(i, 1);
+    const home = rotated(this.grid.home(piece), quarterTurns);
+    const id = this.nextGroupID++;
+    this.groups.push({ id, pieces: [piece], offset: { x: position.x - home.x, y: position.y - home.y }, quarterTurns });
+    return id;
   }
 
-  returnToTray(id, tray, index = Infinity) {
+  returnToTray(id, index = Infinity) {
     const g = this.groups.findIndex((group) => group.id === id);
-    if (!this.trays[tray] || g < 0 || this.groups[g].pieces.length !== 1) return false;
+    if (g < 0 || this.groups[g].pieces.length !== 1) return false;
     const [group] = this.groups.splice(g, 1);
-    const at = Math.min(Math.max(index, 0), this.trays[tray].length);
-    this.trays[tray].splice(at, 0, { piece: group.pieces[0], quarterTurns: group.quarterTurns });
+    const at = Math.min(Math.max(index, 0), this.tray.length);
+    this.tray.splice(at, 0, { piece: group.pieces[0], quarterTurns: group.quarterTurns });
     return true;
   }
 
@@ -252,11 +255,11 @@ export class Game {
   }
 
   rotateInTray(piece) {
-    const entry = this.rotates && this.trays.flat().find((t) => t.piece === piece);
+    const entry = this.rotates && this.tray.find((t) => t.piece === piece);
     if (entry) entry.quarterTurns = (entry.quarterTurns + 1) % 4;
   }
 
-  shuffleTray(tray, seed) { this.trays[tray] = new SeededRandom(seed).shuffled(this.trays[tray]); }
+  shuffleTray(seed) { this.tray = new SeededRandom(seed).shuffled(this.tray); }
 
   /** Pulls a group back when it lies further from the picture than the table shows zoomed out, so none gets lost. */
   keepInReach(id) {

@@ -1,5 +1,7 @@
 # Jigsaw for the web
 
+**Play it: https://crbrgit.github.io/ipad-jigsaw-web/**
+
 The iPad jigsaw as a web app, playable offline from the Home Screen: thousands of free pictures, own photos, 12 to 500 pieces, rotation, hints, gallery of finished puzzles, statistics, backup file. English and French.
 
 No server code, no build step, no libraries. It connects only to its own server and, for the pictures, to GitHub.
@@ -10,6 +12,8 @@ No server code, no build step, no libraries. It connects only to its own server 
 See also the [native iPad app](https://github.com/CrbrGit/ipad-jigsaw) and the [colouring app](https://github.com/CrbrGit/ipad-coloring-web).
 
 ## Publish
+
+Every push to `main` that passes the tests is published on GitHub Pages. For a server of your own:
 
 Copy the contents of `site/` to any folder of a web server, for example with GitHub Pages. Only two requirements:
 

@@ -211,7 +211,8 @@ test("turning the screen fits the picture again, but not in the background", asy
   await page.waitForTimeout(200);
   const wide = await frame(page), zoomIn = async (x, y) => { await page.mouse.move(x, y); await page.mouse.wheel(0, -400); await page.waitForTimeout(150); };
   const turn = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(400); };
-  await dragTo(page, inTray(0), [560, 640]);
+  // Away from the middle, where `frame` looks for the edges.
+  await dragTo(page, inTray(0), [250, 600]);
   await zoomIn(560, 350);
   assert.ok((await frame(page)).bottom === undefined || Math.abs((await frame(page)).bottom - wide.bottom) > 20, "zoomed in");
   await turn(834, 1112);

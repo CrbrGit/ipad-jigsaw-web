@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [engine play, library, offline, server]
+        # `live` uses the real library on the internet, so only when started by hand.
+        suite: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["engine play", "library", "offline", "server", "live"]' || '["engine play", "library", "offline", "server"]') }}
     timeout-minutes: 10
     env:
       PLAYWRIGHT_DIR: /tmp/pw

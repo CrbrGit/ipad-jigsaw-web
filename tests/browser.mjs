@@ -30,8 +30,8 @@ const replaced = { "js/addresses.js": ADDRESSES, "sw.js": read("sw.js").replace(
 /** A file of the site as the test server gives it. */
 export const siteFile = (name) => replaced[name] ?? read(name);
 
-/** Serves the site in a subfolder, as a real server might. `library(name)` gives the content of files in the picture library, by default those of tests/library. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
-async function serve(library = libraryFile) {
+/** Serves the site in a subfolder, as a real server might. `library(name)` gives the content of files in the picture library, by default those of tests/library. `real` leaves the addresses as they are: the pictures come from GitHub. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
+async function serve(library = libraryFile, real = false) {
   const changed = {}, asked = [];
   const state = { library };
   const server = createServer((request, response) => {
@@ -47,15 +47,15 @@ async function serve(library = libraryFile) {
     }
     if (!path.startsWith("/puzzle/") || !existsSync(file)) { response.writeHead(404).end(); return; }
     response.writeHead(200, { "content-type": types[extname(file)] });
-    const content = typeof changed[name] === "function" ? changed[name](searchParams.get("v")) : changed[name] ?? replaced[name];
+    const content = typeof changed[name] === "function" ? changed[name](searchParams.get("v")) : changed[name] ?? (real ? undefined : replaced[name]);
     if (content) response.end(content); else createReadStream(file).pipe(response);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${server.address().port}/puzzle/`, changed, asked, state, stop: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
 }
 
-export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, library, shows = ".grid .card" } = {}) {
-  const server = await serve(library);
+export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, library, shows = ".grid .card", real } = {}) {
+  const server = await serve(library, real);
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, locale: language, colorScheme: dark ? "dark" : "light", acceptDownloads: true });
   const page = await context.newPage(), problems = [], elsewhere = [];
   page.setDefaultTimeout(20_000);

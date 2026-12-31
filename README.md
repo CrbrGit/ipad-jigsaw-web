@@ -4,6 +4,11 @@ The iPad jigsaw as a web app, playable offline from the Home Screen: pictures fr
 
 No server code, no build step, no libraries, no connection to any other server.
 
+| ![A puzzle with three pieces left and a hint](docs/puzzle.jpg) | ![A finished puzzle](docs/finished.jpg) |
+|---|---|
+
+See also the [native iPad app](https://github.com/CrbrGit/ipad-jigsaw) and the [colouring app](https://github.com/CrbrGit/ipad-coloring-web).
+
 ## Publish
 
 Copy the contents of `site/` to any folder of a web server, and set up the pictures (below). Only two requirements:
@@ -38,8 +43,12 @@ After any change in `site/`, run `scripts/stamp.py`. It gives `site/sw.js` a new
 | Offline | `site/sw.js`, `site/js/offline.js` |
 | Texts only the web version has | `site/js/texts.js` |
 
-All other texts and `tests/vectors.json` come from the iPad app's repository: `scripts/import_shared.py ../jigsaw`. `tests/library/` is a small library for the tests.
+All other texts and `tests/vectors.json` come from the [iPad app's repository](https://github.com/CrbrGit/ipad-jigsaw): `scripts/import_shared.py ../jigsaw`. `tests/library/` is a small library for the tests.
 
 `tests/library_test.py` tests the picture library's program. `scripts/test.sh` runs all other tests, `scripts/test.sh engine` only those that need no browser.
 
 Author, source and licence of a picture come from the library and are shown in the app before its puzzle starts, under "About this picture".
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). Pictures are not part of it: each keeps its own licence. Those used by the tests are listed with theirs in `tests/library/catalog.json`.

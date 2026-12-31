@@ -1,8 +1,8 @@
 # Jigsaw for the web
 
-The iPad jigsaw as a web app, playable offline from the Home Screen: pictures from your own server, own photos, 12 to 500 pieces, rotation, hints, gallery of finished puzzles, statistics, backup file. English and French.
+The iPad jigsaw as a web app, playable offline from the Home Screen: thousands of free pictures, own photos, 12 to 500 pieces, rotation, hints, gallery of finished puzzles, statistics, backup file. English and French.
 
-No server code, no build step, no libraries, no connection to any other server.
+No server code, no build step, no libraries. It connects only to its own server and, for the pictures, to GitHub.
 
 | ![A puzzle with three pieces left and a hint](docs/puzzle.jpg) | ![A finished puzzle](docs/finished.jpg) |
 |---|---|
@@ -11,7 +11,7 @@ See also the [native iPad app](https://github.com/CrbrGit/ipad-jigsaw) and the [
 
 ## Publish
 
-Copy the contents of `site/` to any folder of a web server, and set up the pictures (below). Only two requirements:
+Copy the contents of `site/` to any folder of a web server, for example with GitHub Pages. Only two requirements:
 
 - **HTTPS with a certificate the iPad trusts.** Without it Safari refuses the offline part.
 - Correct types for `.js` and `.webmanifest` files. In nginx, if the manifest is served as plain data: `types { application/manifest+json webmanifest; }` next to the usual `mime.types`.
@@ -24,11 +24,11 @@ Everything the player creates stays on the iPad. Deleting the icon deletes it to
 
 ## Pictures
 
-The app itself contains none. It offers those in the folder `library/` next to its `index.html`; without them only own photos can be played. The program in this repository's `library/` makes that folder, as a small container (AMD or ARM) without network access. **[library/README.md](library/README.md) explains how to set it up, add pictures, update, and what to do when something is wrong.**
+The app itself contains none. They come from [ipad-jigsaw-pictures](https://github.com/CrbrGit/ipad-jigsaw-pictures), more than 4,000 of them. The two addresses are fixed in `site/js/addresses.js`, and the policy in `site/index.html` allows no others, so that only a new version of the app can change them. If your server sends a `Content-Security-Policy` of its own, it must allow them too. **[library/README.md](library/README.md) explains how to add pictures or use a library of your own.**
 
-With up to 150 pictures, all are stored on the iPad. With more, all thumbnails are, and the large pictures of puzzles in progress, the 30 opened last and the next 50 puzzles of the day; the others load when opened. When the server is down, the app goes on with what it has.
+With up to 150 pictures, all are stored on the iPad. With more, only those of puzzles in progress, the 30 opened last and the next 50 puzzles of the day; the others load when opened. Small versions load when they come into view and then stay. Without a connection, the app goes on with what it has.
 
-To publish a new version of the app, copy it over the old one and leave `library/` alone.
+To publish a new version of the app, copy it over the old one.
 
 ## Change
 

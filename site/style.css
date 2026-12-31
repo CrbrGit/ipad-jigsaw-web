@@ -95,5 +95,5 @@ input[type="range"] { width: 100%; accent-color: var(--main); min-height: 32px; 
 .praise { display: grid; gap: 2px; max-width: 400px; } .praise .best { justify-content: start; } .finish .figures { gap: 20px; flex-wrap: nowrap; } .finish .row { flex-wrap: nowrap; }
 .finish h2 { font-size: 1.6rem; line-height: 1.15; font-weight: 800; font-family: ui-rounded, system-ui, sans-serif; } .symbol { font-size: 3.4rem; line-height: 1; } .detail { font-size: 1rem; } .finish .figure { justify-items: center; }
 @media (prefers-color-scheme: dark) { dialog { --back: #1c1c1e; --card: #2c2c2e; } }
-@media (prefers-reduced-motion: no-preference) { .finish { animation: rise .45s ease-out; } .symbol { animation: pop .9s .25s cubic-bezier(.3, 1.9, .5, 1) backwards; } @keyframes pop { from { transform: scale(.1) rotate(-40deg); } } @keyframes rise { from { opacity: 0; translate: 0 40px; } } }
+.finish { animation: rise .45s ease-out; } .symbol { animation: pop .9s .25s cubic-bezier(.3, 1.9, .5, 1) backwards; } .calm .finish, .calm .symbol { animation: none; } @keyframes pop { from { transform: scale(.1) rotate(-40deg); } } @keyframes rise { from { opacity: 0; translate: 0 40px; } }
 @media (max-width: 700px) { .tabs span { display: none; } .sizes { flex-wrap: wrap; } .sizes button { flex: 1 0 60px; } .bar, .tray-bar { gap: 6px; } .menu { min-width: 250px; } }

@@ -54,9 +54,9 @@ async function serve(library = libraryFile, real = false) {
   return { url: `http://127.0.0.1:${server.address().port}/puzzle/`, changed, asked, state, stop: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
 }
 
-export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, library, shows = ".grid .card", real } = {}) {
+export async function visit(t, { language = "en-GB", query = "", size = { width: 1112, height: 834 }, dark = false, reduced = false, library, shows = ".grid .card", real } = {}) {
   const server = await serve(library, real);
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, locale: language, colorScheme: dark ? "dark" : "light", acceptDownloads: true });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, locale: language, colorScheme: dark ? "dark" : "light", reducedMotion: reduced ? "reduce" : "no-preference", acceptDownloads: true });
   const page = await context.newPage(), problems = [], elsewhere = [];
   page.setDefaultTimeout(20_000);
   page.on("pageerror", (e) => problems.push(String(e)));

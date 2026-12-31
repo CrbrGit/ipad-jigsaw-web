@@ -3,7 +3,7 @@ import { Board, BUTTONS, TRAY_HEIGHT } from "./board.js";
 import { celebrate, nextShow, SHOWS } from "./celebrate.js";
 import { isOwn, loadPicture, pictureFile } from "./pictures.js";
 import { Pieces } from "./pieces.js";
-import { change, settings, TABLES } from "./settings.js";
+import { calm, change, settings, TABLES } from "./settings.js";
 import { play, prepareSounds } from "./sounds.js";
 import { store } from "./store.js";
 import { clock, k, percent, t } from "./texts.js";
@@ -16,7 +16,6 @@ const PRAISE = [k("Beautifully done!"), k("What a picture!"), k("Every piece in 
 /** Praise for what was special about this puzzle. */
 const detail = (pieces, hints) => hints === 0 && pieces >= 90 ? t("%lld pieces without a single hint. Impressive!", pieces)
   : pieces >= 180 ? t("All %lld pieces! That takes real patience.", pieces) : t("You put all %lld pieces in their place.", pieces);
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export const figure = (value, label) => el("div", { class: "figure" }, el("b", {}, value), el("span", {}, label));
 
 let warned = false;
@@ -97,6 +96,7 @@ function table(game, pieces, picture, busy, resolve) {
     iconButton("sliders", t("Table Options"), (e) => openMenu(e.currentTarget, "options",
       toggle(t("Faint Picture on the Table"), null, settings.ghost, (ghost) => { change({ ghost }); board.setGhost(ghost); }, { id: "ghost" }),
       toggle(t("Sounds"), null, settings.sounds, (sounds) => { change({ sounds }); prepareSounds(); }, { id: "table-sounds" }),
+      toggle(t("Animations"), null, settings.animations, (animations) => change({ animations }), { id: "table-animations" }),
       toggle(t("Show Timer"), null, settings.showTimer, (showTimer) => { change({ showTimer }); time.hidden = !showTimer; }),
       tableChoice((colour) => { root.style.setProperty("--table", colour); board.setTable(colour); }),
       button(t("Speed Test"), () => { closeMenu(); speedTest(); }, { id: "speed-test" })), { id: "options" }),
@@ -126,7 +126,7 @@ function table(game, pieces, picture, busy, resolve) {
       closeMenu();
       reference?.remove();
       bar.hidden = trayBar.hidden = note.hidden = true;
-      if (calm.matches) return;
+      if (calm()) return;
       const rain = el("canvas", { class: "show" });
       root.append(rain);
       celebrate(rain, show);

@@ -255,10 +255,10 @@ test("the buttons fit upright in both languages", async (t) => {
   }
 });
 
-const finish = async (page) => {
+const finish = async (page, sign = "canvas.show") => {
   await start(page, PICTURE, 24);
   for (let i = 0; i < 3; i++) { await page.click("#hint"); await page.click("#hint-place"); }
-  await page.waitForSelector("canvas.show");
+  await page.waitForSelector(sign);
 };
 
 /** Top and bottom of what is drawn on the table, judged by its middle column against the plain table in the corner. */
@@ -270,8 +270,8 @@ const area = (page) => page.evaluate(() => {
   return { top: rows[0] / ratio, bottom: rows.at(-1) / ratio };
 });
 
-test("four different shows, each really drawn", async (t) => {
-  const { page, server, problems, shot } = await visit(t, { query: "?nearly-done" });
+test("four different shows, each really drawn, also when the device asks for less motion", async (t) => {
+  const { page, server, problems, shot } = await visit(t, { query: "?nearly-done", reduced: true });
   for (const name of ["confetti", "balloons", "fireworks", "stars"]) {
     await page.goto(`${server.url}?nearly-done&show=${name}`);
     await finish(page);
@@ -297,6 +297,16 @@ test("four different shows, each really drawn", async (t) => {
     await shot(`message-${name}`);
     await page.click("#done");
   }
+  assert.deepEqual(problems, []);
+});
+
+test("without animations, a setting, the message comes without a show", async (t) => {
+  const { page, server, problems } = await visit(t);
+  await page.click("#tab-settings");
+  await page.click("label:has(#animations)");
+  await page.goto(`${server.url}?nearly-done`);
+  await finish(page, "#done");
+  assert.equal(await page.locator("canvas.show").count(), 0);
   assert.deepEqual(problems, []);
 });
 

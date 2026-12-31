@@ -1,5 +1,6 @@
 // The table: camera, touch handling and drawing. Three layers, so that moving a piece redraws only that piece.
 import { rotated } from "./engine.js";
+import { calm } from "./settings.js";
 
 export const TRAY_HEIGHT = 116;
 const TRAY_STEP = 88, TRAY_PIECE = 62, GAP = 14, SLOP = 8, HINT_TIME = 5000, REVEAL_TIME = 900;
@@ -316,7 +317,7 @@ export class Board {
     if (this.done) return;
     this.done = true;
     const shown = () => { clearTimeout(waiting); if (!this.closed && this.reserved === 0 && !this.told) { this.told = true; this.onDone(); } };
-    const waiting = setTimeout(shown, matchMedia("(prefers-reduced-motion: reduce)").matches ? REVEAL_TIME + 500 : SHOW_TIME);
+    const waiting = setTimeout(shown, calm() ? REVEAL_TIME + 500 : SHOW_TIME);
     // A tap goes on at once, but not the one that placed the last piece.
     setTimeout(() => this.root.addEventListener("pointerdown", shown, { once: true, signal: this.abort.signal }), 800);
     this.hint = null;
@@ -334,7 +335,7 @@ export class Board {
     const from = { ...this.camera };
     this.resize();
     const to = { ...this.camera }, start = performance.now();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (calm()) return;
     const step = () => {
       const part = Math.min(1, (performance.now() - start) / 600), k = part * part * (3 - 2 * part);
       if (this.closed || this.reserved !== height) return;

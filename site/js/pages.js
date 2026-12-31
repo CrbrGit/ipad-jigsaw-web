@@ -220,7 +220,7 @@ export async function settingsPage({ show }) {
   const version = await runningVersion();
   return el("div", { class: "page narrow" },
     el("h3", {}, t("Playing")),
-    el("div", { class: "list" }, toggle(t("Sounds"), null, settings.sounds, (sounds) => change({ sounds }), { id: "sounds" }), toggle(t("Show Timer"), null, settings.showTimer, (showTimer) => change({ showTimer })),
+    el("div", { class: "list" }, toggle(t("Sounds"), null, settings.sounds, (sounds) => change({ sounds }), { id: "sounds" }), toggle(t("Animations"), null, settings.animations, (animations) => change({ animations }), { id: "animations" }), toggle(t("Show Timer"), null, settings.showTimer, (showTimer) => change({ showTimer })),
       el("div", { class: "line" }, el("span", {}, t("Table")), tableChoice())),
     el("h3", {}, t("Offline")),
     el("div", { class: "list" }, el("p", { id: "offline-status", role: "status", "data-ready": String(offline.ready) }, offline.text),

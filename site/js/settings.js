@@ -1,5 +1,5 @@
 const KEY = "jigsaw-settings";
-const defaults = { sounds: true, showTimer: true, ghost: false, table: "slate", pieceCount: 48, cutStyle: "classic", rotates: false };
+const defaults = { sounds: true, animations: true, showTimer: true, ghost: false, table: "slate", pieceCount: 48, cutStyle: "classic", rotates: false };
 export const SIZES = [12, 24, 48, 100, 200, 300, 500];
 /** Name (a text to translate) and colour of each table. */
 export const TABLES = {
@@ -22,7 +22,12 @@ function read() {
 }
 
 export const settings = read();
+/** Whether the player switched animations off. What the device asks for does not count: the game is dull without them. */
+export const calm = () => !settings.animations;
+const dress = () => globalThis.document?.documentElement.classList.toggle("calm", calm());
+dress();
 export function change(values) {
   Object.assign(settings, cleaned({ ...settings, ...values }));
+  dress();
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* Kept until the app is closed. */ }
 }

@@ -3,7 +3,7 @@ import { createBackup, photoRecord, readBackup } from "./backup.js";
 import { chooseCrop } from "./crop.js";
 import { dailyPicture } from "./daily.js";
 import { KEEP_ALL, offline, runningVersion, savePictures } from "./offline.js";
-import { catalog, decode, exists, forget, photoTitle, pictureFile, storedPictures, thumbnail, title } from "./pictures.js";
+import { catalog, decode, exists, forget, isOwn, ownThumbnail, photoTitle, pictureFile, smallFile, storedPictures, title } from "./pictures.js";
 import { asFile, figure, tableChoice } from "./play.js";
 import { change, settings } from "./settings.js";
 import { store } from "./store.js";
@@ -39,11 +39,35 @@ function growingGrid(name, items, create) {
   return [grid, end];
 }
 
-const image = (src) => el("img", { src, alt: "", loading: "lazy", decoding: "async", draggable: false });
+const inView = new Set();
+const views = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) if (isIntersecting) { inView.add(target); load(target); } else inView.delete(target);
+}, { rootMargin: "300px" });
+/** Shows a small picture from the library. One not on this device is fetched only if it stays in view, so that scrolling past thousands fetches few. */
+async function load(img) {
+  const id = img.dataset.small;
+  let file = await smallFile(id, false);
+  if (!file) {
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    if (inView.has(img)) file = await smallFile(id, true);
+  }
+  // Without a file it is tried again when it next comes into view.
+  if (!file || img.src) return;
+  views.unobserve(img);
+  inView.delete(img);
+  const url = URL.createObjectURL(file);
+  img.onload = img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+function image(id, photos) {
+  const img = el("img", { alt: "", decoding: "async", draggable: false, "data-small": id });
+  if (isOwn(id)) img.src = ownThumbnail(id, photos); else views.observe(img);
+  return img;
+}
 
 function card(id, name, photos, { progress, done, away, extra, ...properties }) {
   return el("button", { type: "button", class: "card", ...properties },
-    el("span", { class: "frame" }, image(thumbnail(id, photos)),
+    el("span", { class: "frame" }, image(id, photos),
       progress !== undefined ? el("progress", { max: 1, value: progress, "aria-label": t("In progress, %@", percent(progress)) }) : null,
       done ? el("span", { class: "badge", role: "img", "aria-label": t("Finished") }, icon("check")) : null,
       away ? el("span", { class: "badge away", role: "img", "aria-label": t("Loads when opened") }, icon("cloud")) : null),
@@ -68,13 +92,13 @@ export async function puzzlesPage({ choose, resume }) {
   fill();
   const open = games.filter((g) => exists(g.picture, photos));
   return el("div", { class: "page" },
-    daily ? el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(thumbnail(daily.id)),
+    daily ? el("button", { type: "button", class: "daily", id: "daily", onclick: () => choose(daily.id, true) }, image(daily.id),
       el("span", { class: "caption" }, el("small", {}, t("Puzzle of the Day")), el("b", {}, title(daily.id)), el("small", {}, date(Date.now(), { weekday: "long", day: "numeric", month: "long" })))) : null,
     open.length ? [el("h2", {}, t("Continue")), el("div", { class: "strip" }, ...open.map((g) => card(g.picture, title(g.picture), photos, {
       progress: g.progress, "data-continue": g.picture, onclick: () => resume(g.picture),
     })))] : null,
     !daily ? el("div", { class: "empty", id: "no-pictures" }, icon("photos"), el("h2", {}, t("No pictures yet")),
-      el("p", {}, t("The pictures come from this app's own server. Check the internet connection, then open the app again."))) : [
+      el("p", {}, t("The pictures come from the internet. Check the connection, then open the app again."))) : [
     choices(t("Puzzles"), chips.map(([id, name, symbol]) => [id, el("span", {}, icon(symbol), name), {}]), category, (id) => { category = id; fill(); }, "chips"),
     done.size ? toggle(t("Hide finished puzzles"), null, unfinishedOnly, (on) => { unfinishedOnly = on; fill(); }, { id: "unfinished" }) : null,
     list]);
@@ -139,8 +163,8 @@ export async function finishedPage({ choose, show }) {
   if (!finished.length) return el("div", { class: "empty" }, icon("trophy"), el("h2", {}, t("No finished puzzles yet")), el("p", {}, t("Every puzzle you complete is kept here.")));
   const minutes = Math.floor(finished.reduce((sum, f) => sum + f.seconds, 0) / 60);
   const details = async (item) => {
-    const file = await pictureFile(item.picture), small = thumbnail(item.picture, photos);
-    const picture = file ? await decode(file) : small && image(small);
+    const file = await pictureFile(item.picture);
+    const picture = file ? await decode(file) : image(item.picture, photos);
     if (picture) picture.alt = title(item.picture);
     const row = (label, value) => el("div", { class: "line" }, el("span", {}, label), el("b", {}, value));
     const answer = await sheet(title(item.picture), (close) => [
@@ -207,6 +231,6 @@ export async function settingsPage({ show }) {
     el("h3", {}, t("Picture Credits")),
     el("div", { class: "list", id: "credits" }, el("p", {}, t("Author, source and licence of a picture are shown before its puzzle starts, under “About this picture”.")),
       el("p", {}, t("NASA pictures are used under NASA's media guidelines. NASA does not endorse this app."))),
-    el("p", { class: "note" }, t("No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself; your pictures and results stay on this device.")),
+    el("p", { class: "note" }, t("No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself, and to GitHub, for the pictures; your pictures and results stay on this device.")),
     version ? el("p", { class: "note" }, t("Version %@", version)) : null);
 }

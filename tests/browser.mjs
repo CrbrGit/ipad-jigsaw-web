@@ -1,4 +1,5 @@
 // Opens the real pages in WebKit, Safari's engine, on a screen like an iPad Air 3. Needs Playwright.
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -22,6 +23,13 @@ export const HALLSTATT = "p-ccb5d00f4e85f3dc", COOKIES = "p-57da7183c9ba3d9f";
 /** An empty library, as the server program writes it before there are pictures. */
 const NO_LIBRARY = JSON.stringify({ format: 1, pictures: [] });
 
+/** The app as tested takes its pictures from the test server instead of GitHub: another addresses.js, and its fingerprint in sw.js. */
+const print = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12), read = (name) => readFileSync(join(site, name), "utf8");
+const ADDRESSES = 'export const SMALL = "library/", LARGE = "library/";\n';
+const replaced = { "js/addresses.js": ADDRESSES, "sw.js": read("sw.js").replace(print(read("js/addresses.js")), print(ADDRESSES)) };
+/** A file of the site as the test server gives it. */
+export const siteFile = (name) => replaced[name] ?? read(name);
+
 /** Serves the site in a subfolder, as a real server might. `library(name)` gives the content of files in the picture library, by default those of tests/library. `changed` replaces the content of single files, or is a function giving it for the `v` in the address. */
 async function serve(library = libraryFile) {
   const changed = {}, asked = [];
@@ -30,14 +38,16 @@ async function serve(library = libraryFile) {
     const { pathname, searchParams } = new URL(request.url, "http://x"), path = normalize(pathname), name = path.replace(/^\/puzzle\//, "") || "index.html", file = join(site, name);
     asked.push(name);
     if (state.silent) return;
+    if (state.busy && name.startsWith("library/")) { response.writeHead(429).end(); return; }
     if (name.startsWith("library/")) {
-      const content = state.library(name.slice(8)) ?? (name === "library/catalog.json" ? NO_LIBRARY : undefined);
+      // On GitHub the pictures lie in subfolders, which the test libraries do not have.
+      const content = state.library(name.slice(8).replace(/^(\w+)\/(..)\/(?=p-\2)/, "$1/")) ?? (name === "library/catalog.json" ? NO_LIBRARY : undefined);
       response.writeHead(content ? 200 : 404, { "content-type": types[extname(name)] }).end(content);
       return;
     }
     if (!path.startsWith("/puzzle/") || !existsSync(file)) { response.writeHead(404).end(); return; }
     response.writeHead(200, { "content-type": types[extname(file)] });
-    const content = typeof changed[name] === "function" ? changed[name](searchParams.get("v")) : changed[name];
+    const content = typeof changed[name] === "function" ? changed[name](searchParams.get("v")) : changed[name] ?? replaced[name];
     if (content) response.end(content); else createReadStream(file).pipe(response);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));

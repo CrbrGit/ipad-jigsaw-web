@@ -25,7 +25,7 @@ const fr = {
   "Install the app first: photos and results are kept separately in Safari.": "Installez d'abord l'app : les photos et résultats de Safari sont conservés à part.",
   "A new version is ready.": "Une nouvelle version est prête.",
   "Restart": "Redémarrer",
-  "No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself; your pictures and results stay on this device.": "Aucune publicité, aucun achat, aucun suivi. L'app ne se connecte qu'à son propre serveur, pour se charger et se mettre à jour ; vos images et vos résultats restent sur cet appareil.",
+  "No ads, no purchases, no tracking. The app only connects to its own server, to load and update itself, and to GitHub, for the pictures; your pictures and results stay on this device.": "Aucune publicité, aucun achat, aucun suivi. L'app ne se connecte qu'à son propre serveur, pour se charger et se mettre à jour, et à GitHub, pour les images ; vos images et vos résultats restent sur cet appareil.",
   "Version %@": "Version %@",
   "Speed Test": "Test de fluidité",
   "Speed test running…": "Test de fluidité en cours…",

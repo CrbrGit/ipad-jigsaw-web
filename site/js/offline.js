@@ -1,6 +1,6 @@
 // Keeps the app and all pictures on the device. sw.js stores the app itself; the pictures follow one by one.
 import { upcoming } from "./daily.js";
-import { catalog, known, libraryStore, pictureStore, pictureUrl, recent, refreshLibrary, thumbUrl } from "./pictures.js";
+import { catalog, fetchFile, known, nameOf, recent, refreshLibrary, storeOf } from "./pictures.js";
 import { store } from "./store.js";
 import { t } from "./texts.js";
 
@@ -50,17 +50,24 @@ async function wantedPictures() {
   return [...ids].map((id) => known.get(id)).filter((p) => p && !p.gone);
 }
 
-/** Loads what `wanted` (addresses) still misses in a store and removes what is neither wanted nor to be kept. */
-async function sync(kept, wanted, keep, progress) {
-  const missing = new Set(wanted.map((address) => new URL(address, location).href)), keeping = new Set(keep.map((address) => new URL(address, location).href));
+/** Small versions fetched in advance. The others are fetched when they come into view, and kept. */
+async function wantedThumbs(wanted) {
+  if (catalog.length <= KEEP_ALL) return catalog;
+  const finished = (await store.finished()).map((f) => known.get(f.picture)).filter((p) => p && !p.gone);
+  return [...new Set([...wanted, ...finished])];
+}
+
+/** Loads the files of `wanted` that this device still misses and removes those neither wanted nor to be kept. */
+async function sync(kind, wanted, keep, progress) {
+  const kept = await storeOf(kind), full = (name) => new URL(name, location).href;
+  const missing = new Map(wanted.map((p) => [full(nameOf(kind, p)), p])), keeping = new Set(["library/catalog.json", ...keep.map((p) => nameOf(kind, p))].map(full));
   for (const { url } of await kept.keys()) if (!missing.delete(url) && !keeping.has(url)) await kept.delete(url);
-  const queue = [...missing];
+  const queue = [...missing.values()];
   let failed = 0;
   progress(queue.length);
   const work = async () => {
-    for (let url; (url = queue.shift());) {
-      const response = await fetch(url);
-      if (response.ok) await kept.put(url, response); else failed++;
+    for (let picture; (picture = queue.shift());) {
+      try { await fetchFile(kind, picture, 60_000, true); } catch (error) { if (!error.useless) throw error; failed++; }
       progress(-1);
     }
   };
@@ -75,12 +82,12 @@ export async function savePictures() {
   if (saving) { again = true; return; }
   saving = true;
   try {
-    const wanted = await wantedPictures(), all = [...known.values()];
-    const total = wanted.length + catalog.length;
+    const wanted = await wantedPictures(), small = await wantedThumbs(wanted), all = [...known.values()];
+    const total = wanted.length + small.length;
     let left = 0;
     const progress = (change) => { left += change; if (left > 0) say(t("Saving pictures for offline use: %lld of %lld", Math.max(0, total - left), total)); };
-    let failed = await sync(await pictureStore(), wanted.map(pictureUrl), all.filter((p) => p.gone).map(pictureUrl), progress);
-    failed += await sync(await libraryStore(), catalog.map(thumbUrl), ["library/catalog.json", ...all.filter((p) => p.gone).map(thumbUrl)], progress);
+    let failed = await sync("pictures", wanted, all.filter((p) => p.gone), progress);
+    failed += await sync("thumbs", small, all, progress);
     if (failed || !catalog.length) say(t("Not all pictures are saved yet. Open the app again when online."));
     else if (wanted.length === catalog.length) say(t("Ready to play without internet"), true);
     else say(`${t("Ready to play without internet")}. ${t("%lld of %lld pictures are on this device, the others load when you open them.", wanted.length, catalog.length)}`, true);
@@ -91,7 +98,7 @@ export async function savePictures() {
 }
 
 let looked = 0;
-/** Asks the server for new pictures, at most once an hour while the app stays open, unless there are none yet. */
+/** Asks the library for new pictures, at most once an hour while the app stays open, unless there are none yet. */
 async function lookForPictures() {
   if (catalog.length && Date.now() - looked < 3_600_000) return;
   looked = Date.now();

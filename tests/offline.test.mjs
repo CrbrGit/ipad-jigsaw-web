@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { COOKIES, HALLSTATT, dragTo, inTray, onBoard, painted, picturesShown, saved, site, start, version, visit } from "./browser.mjs";
+import { COOKIES, HALLSTATT, dragTo, inTray, onBoard, painted, picturesShown, saved, siteFile, start, version, visit } from "./browser.mjs";
 
 const PICTURE = HALLSTATT, OTHER = COOKIES;
 const ready = async (page) => { await page.click("#tab-settings"); await page.waitForSelector('#offline-status[data-ready="true"]', { timeout: 40_000 }); };
@@ -46,7 +45,7 @@ test("a new version waits, then replaces the old one and keeps the pictures", as
   await ready(page);
   const caches = () => page.evaluate(async () => (await window.caches.keys()).map((name) => name.replace(/ .* | (?=\S+$)/, " ").split(" ").at(-1)));
   const old = version(), next = "abcdef123456";
-  server.changed["sw.js"] = readFileSync(`${site}sw.js`, "utf8").replace(old, next);
+  server.changed["sw.js"] = siteFile("sw.js").replace(old, next);
   await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
   await page.waitForSelector(".banner button");
   assert.ok((await page.textContent("main")).includes(old), "the running version is shown");
@@ -63,9 +62,9 @@ test("a new version waits, then replaces the old one and keeps the pictures", as
 
 /** Publishes a version with another style.css. `answer` is what the server or a cache in front of it gives for it. */
 async function publish(page, server, answer) {
-  const old = readFileSync(`${site}style.css`, "utf8"), css = `${old}\n/* next */\n`;
+  const old = siteFile("style.css"), css = `${old}\n/* next */\n`;
   const hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
-  const worker = readFileSync(`${site}sw.js`, "utf8"), entry = `"style.css": "${hash(old)}"`;
+  const worker = siteFile("sw.js"), entry = `"style.css": "${hash(old)}"`;
   assert.ok(worker.includes(entry));
   server.changed["style.css"] = (v) => answer({ old, css, isNew: v === hash(css) });
   server.changed["sw.js"] = worker.replace(version(), "abcdef123456").replace(entry, `"style.css": "${hash(css)}"`);

@@ -20,16 +20,17 @@ const onDevice = (page) => page.evaluate(async () => {
   return { pictures: await count("jigsaw-pictures"), library: await count("jigsaw-library") };
 });
 
-test("3,000 pictures: small ones and the next puzzles on the device, the rest on demand", { timeout: 150_000 }, async (t) => {
+test("3,000 pictures: the next puzzles on the device, the rest on demand", { timeout: 150_000 }, async (t) => {
   const { page, server, problems, elsewhere, shot } = await visit(t, { library: library(many(3000)) });
   await page.waitForSelector('.chips [data-value="Family"]');
   const cards = () => page.locator(".grid .card").count();
   assert.equal(await cards(), 60, "only the first cards are created");
+  await picturesShown(page);
   const begin = Date.now();
   await settled(page);
   const kept = await onDevice(page);
   t.diagnostic(`${kept.pictures.length} pictures and ${kept.library.length - 1} thumbnails stored in ${((Date.now() - begin) / 1000).toFixed(0)} s | ${await page.textContent("#offline-status")}`);
-  assert.equal(kept.library.length, 3001);
+  assert.ok(kept.library.length > 51 && kept.library.length < 90, `${kept.library.length} small pictures: only those of the next puzzles and those seen`);
   assert.equal(kept.pictures.length, 51);
   await shot("settings-library");
   const opened = Date.now();
@@ -40,6 +41,15 @@ test("3,000 pictures: small ones and the next puzzles on the device, the rest on
   await picturesShown(page);
   await shot("library-family");
   for (let i = 0; i < 4; i++) { const before = await cards(); await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await page.waitForFunction((n) => document.querySelectorAll(".grid .card").length > n, before); }
+  // Rushing past pictures fetches none of them, staying fetches those in view, and they are kept.
+  const small = () => server.asked.filter((name) => name.startsWith("library/thumbs/")).length, already = small(), wait = (time) => page.waitForTimeout(time);
+  await wait(1500);
+  const resting = small();
+  await page.evaluate(async () => { for (let y = scrollY; y > 0; y -= 700) { scrollTo(0, y); await new Promise((r) => { setTimeout(r, 30); }); } scrollTo(0, document.body.scrollHeight); });
+  assert.ok(small() - resting < 30, `${small() - resting} fetched while rushing`);
+  await picturesShown(page);
+  t.diagnostic(`Small pictures fetched: ${already} before, ${small()} after scrolling`);
+  assert.ok(small() < 250 && new Set(server.asked.filter((name) => name.startsWith("library/thumbs/"))).size === small(), "none twice");
   // One that is not on the device: fetched, then kept.
   const away = await page.locator(".grid .card:has(.away)").last().getAttribute("data-picture");
   assert.ok(!kept.pictures.includes(`${away}.jpg`));
@@ -143,4 +153,33 @@ test("a server that never answers is given up soon", async (t) => {
   await page.click("#daily");
   await page.waitForSelector("#start", { timeout: 5000 });
   assert.deepEqual(problems.filter((p) => !/load|connect|network|cancelled|abort|timed/i.test(p)), []);
+});
+
+test("files that are too large or no pictures are refused, and too many requests end the asking", async (t) => {
+  const real = library(many(200)), answers = { large: Buffer.concat([PICTURE, Buffer.alloc(5_000_000)]), page: "<html>" };
+  let answer;
+  const { page, server, problems } = await visit(t, { library: (name) => (answer && name.startsWith("pictures/") ? answers[answer] : real(name)) });
+  await settled(page);
+  await page.click("#tab-puzzles");
+  for (answer of ["large", "page"]) {
+    await page.click(".grid .card:has(.away) >> nth=0");
+    await page.waitForSelector(".box[open]");
+    assert.match(await page.textContent(".box"), /not saved on this device/);
+    await page.click('.box [data-answer="true"]');
+  }
+  assert.equal((await onDevice(page)).pictures.length, 51, "nothing of it is kept");
+  answer = undefined;
+  await page.click(".grid .card:has(.away) >> nth=0");
+  await page.waitForSelector("#start");
+  await page.click(".sheet [aria-label=Close]");
+  // From now on: come back later. The four files under way are the last ones asked for.
+  await page.evaluate(async () => { for (const name of await caches.keys()) if (name.startsWith("jigsaw-pictures")) await caches.delete(name); });
+  server.state.busy = true;
+  server.asked.length = 0;
+  await page.reload();
+  await page.click("#tab-settings");
+  await page.waitForFunction(() => /Not all pictures/.test(document.querySelector("#offline-status")?.textContent));
+  const asked = server.asked.filter((name) => name.startsWith("library/pictures/")).length;
+  assert.ok(asked >= 1 && asked <= 8, `${asked} asked for`);
+  assert.deepEqual(problems.filter((p) => !/load|429/i.test(p)), []);
 });

@@ -198,3 +198,12 @@ test("pieces from former sorting trays come back", () => {
   save.trays = [all.slice(5), all.slice(0, 2), [], all.slice(2, 5)];
   assert.equal(new Game(save).tray.length, count);
 });
+
+test("the app takes pictures from two fixed places, and the page allows no others", async () => {
+  const { SMALL, LARGE } = await import("../site/js/addresses.js");
+  assert.deepEqual([SMALL, LARGE], ["https://crbrgit.github.io/ipad-jigsaw-pictures/", "https://raw.githubusercontent.com/CrbrGit/ipad-jigsaw-pictures/main/"]);
+  const policy = readFileSync(new URL("../site/index.html", import.meta.url), "utf8").match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  const places = policy.split("; ").find((part) => part.startsWith("connect-src ")).split(" ").slice(1);
+  assert.equal(places.length, 3);
+  assert.ok(places[0] === "'self'" && places.slice(1).every((place) => place.endsWith("/") && [SMALL, LARGE].some((address) => address.startsWith(place))));
+});
